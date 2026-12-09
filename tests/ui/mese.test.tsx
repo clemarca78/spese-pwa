@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render } from '@testing-library/preact';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addBalance, data } from '../../src/state/store';
-import { Mese, addOpen, filtro, viewMonth } from '../../src/ui/Mese';
+import { Mese, addOpen, contoSel, filtro, viewMonth } from '../../src/ui/Mese';
+import { MAIN_ACCOUNT } from '../../src/domain/types';
 import { emptyData } from '../../src/storage/backup';
 import { addDays, todayLocal } from '../../src/domain/days';
 
@@ -10,6 +11,7 @@ const text = (c: Element) => (c.textContent ?? '').replace(/[  ]/g, ' ');
 
 beforeEach(() => {
   viewMonth.value = '2026-11';
+  contoSel.value = '';
   filtro.value = 'tutte';
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 10, 20, 12));
@@ -574,5 +576,83 @@ describe('Elenco per giorno e aggiunta rapida', () => {
     expect(add.open).toBe(false);
     fireEvent.click(getByLabelText('Aggiungi una voce', { selector: 'button' }));
     expect(add.open).toBe(true);
+  });
+});
+
+describe('più conti', () => {
+  function conti() {
+    const d = emptyData();
+    d.accounts = [
+      { id: MAIN_ACCOUNT, name: 'Conto principale', kind: 'corrente', usable: true },
+      { id: 'cash', name: 'Contanti', kind: 'contanti', usable: true },
+      { id: 'save', name: 'Comunione', kind: 'accantonamento', usable: false },
+    ];
+    d.balances = [
+      { value: 100000, day: '2026-11-03' },
+      { value: 5000, day: '2026-11-03', accountId: 'cash' },
+      { value: 200000, day: '2026-11-03', accountId: 'save' },
+    ];
+    d.settings.lastBackupAt = new Date().toISOString();
+    d.oneOffs = [
+      { id: 'o1', name: 'bolletta', kind: 'expense', amount: 5000, day: '2026-11-25', paid: false },
+      { id: 'o2', name: 'pizza', kind: 'expense', amount: 1500, day: '2026-11-26', paid: false, accountId: 'cash' },
+    ];
+    data.value = d;
+  }
+  it('con un solo conto non compare il selettore dei conti', () => {
+    withBalance();
+    const { queryByLabelText } = render(<Mese />);
+    expect(queryByLabelText('Conto')).toBeNull();
+    expect(queryByLabelText('Conto voce')).toBeNull();
+  });
+  it('tutti i conti: somma solo quelli usabili e mostra ogni conto', () => {
+    conti();
+    const { container, getAllByTestId } = render(<Mese />);
+    expect(tid(container, 'residuo')).toContain('1.050,00'); // 1.000 + 50, senza l'accantonamento
+    expect(tid(container, 'disponibile')).toContain('985,00'); // meno bolletta 50 e pizza 15
+    const righe = getAllByTestId('conto-riga').map((r) => r.textContent ?? '');
+    expect(righe).toHaveLength(3);
+    expect(righe[2]).toContain('non conta in Usabile');
+    expect(righe[2]).toContain('2.000,00');
+  });
+  it('scegliendo un conto si vedono solo le sue voci e il suo saldo', () => {
+    conti();
+    const { getByText, queryByText, container } = render(<Mese />);
+    fireEvent.click(getByText('Contanti', { selector: 'button' }));
+    expect(queryByText('pizza')).toBeTruthy();
+    expect(queryByText('bolletta')).toBeNull();
+    expect(tid(container, 'residuo')).toContain('50,00');
+    expect(tid(container, 'disponibile')).toContain('35,00');
+  });
+  it('una voce nuova va sul conto scelto', () => {
+    conti();
+    contoSel.value = 'cash';
+    const { getByLabelText, getByText } = render(<Mese />);
+    expect((getByLabelText('Conto voce') as HTMLSelectElement).value).toBe('cash');
+    fireEvent.input(getByLabelText('Nome voce'), { target: { value: 'gelato' } });
+    fireEvent.input(getByLabelText('Importo voce'), { target: { value: '3,00' } });
+    fireEvent.click(getByText('Aggiungi'));
+    expect(data.value.oneOffs.find((o) => o.name === 'gelato')?.accountId).toBe('cash');
+  });
+  it('un prelievo registrato da Conti e trasferimenti sposta i soldi', () => {
+    conti();
+    const { getByLabelText, getByText, container } = render(<Mese />);
+    fireEvent.change(getByLabelText('Trasferimento a'), { target: { value: 'cash' } });
+    fireEvent.input(getByLabelText('Importo del trasferimento'), { target: { value: '100,00' } });
+    fireEvent.click(getByText('Trasferisci'));
+    expect(data.value.transfers).toHaveLength(1);
+    const righe = Array.from(container.querySelectorAll('[data-testid="conto-importo"]')).map((e) => e.textContent ?? '');
+    expect(righe[0]).toContain('900,00');
+    expect(righe[1]).toContain('150,00');
+    expect(tid(container, 'residuo')).toContain('1.050,00'); // tra conti usabili: la somma non cambia
+  });
+  it('il saldo di un conto si aggiorna dal suo riquadro', async () => {
+    conti();
+    const { getByLabelText, container } = render(<Mese />);
+    fireEvent.input(getByLabelText('Saldo di Contanti'), { target: { value: '80,00' } });
+    fireEvent.submit(getByLabelText('Saldo di Contanti').closest('form')!);
+    await waitFor(() => expect(data.value.balances.find((b) => b.accountId === 'cash' && b.day === todayLocal())?.value).toBe(8000));
+    expect(data.value.balances.find((b) => !b.accountId)?.value).toBe(100000); // il principale non cambia
+    expect(tid(container, 'residuo')).toContain('1.080,00');
   });
 });

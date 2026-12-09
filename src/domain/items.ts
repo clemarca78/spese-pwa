@@ -36,6 +36,7 @@ export function buildItems(data: AppData, from: Day, to: Day, today: Day = today
         ...(rule.autoDebit ? { autoDebit: true } : {}),
         ...(rule.categoryId ? { categoryId: rule.categoryId } : {}),
         ...(rule.note ? { note: rule.note } : {}),
+        ...(rule.accountId ? { accountId: rule.accountId } : {}),
         ...(!rule.variable ? { locked: true } : {}),
       });
     }
@@ -44,7 +45,7 @@ export function buildItems(data: AppData, from: Day, to: Day, today: Day = today
     if (o.day < from || o.day > to) continue;
     items.push({
       key: o.id, oneOffId: o.id, name: o.name, kind: o.kind, day: o.day, amount: o.amount,
-      estimated: false, locked: true, ...(o.categoryId ? { categoryId: o.categoryId } : {}), ...(o.note ? { note: o.note } : {}), paid: o.paid, ...(o.paidOn ? { paidOn: o.paidOn } : {}), ...(o.paidAt ? { paidAt: o.paidAt } : {}), skipped: false,
+      estimated: false, locked: true, ...(o.categoryId ? { categoryId: o.categoryId } : {}), ...(o.note ? { note: o.note } : {}), ...(o.accountId ? { accountId: o.accountId } : {}), ...(o.transferId ? { transferId: o.transferId } : {}), paid: o.paid, ...(o.paidOn ? { paidOn: o.paidOn } : {}), ...(o.paidAt ? { paidAt: o.paidAt } : {}), skipped: false,
     });
   }
   return items.sort((a, b) => a.day.localeCompare(b.day) || a.name.localeCompare(b.name));

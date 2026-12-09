@@ -1,14 +1,16 @@
 import { signal } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { available, latestBalance, residual } from '../domain/calc';
+import { accountName, accountsSummary, accountView, allView, hasMultipleAccounts, listAccounts } from '../domain/accounts';
+import { available, latestBalance, payHorizon, residual } from '../domain/calc';
 import { addDays, endOfMonth, monthLabel, todayLocal } from '../domain/days';
 import { merchantKey } from '../domain/captures';
 import { totalsByCategory } from '../domain/categories';
 import { buildItems } from '../domain/items';
 import { formatEuro, parseEuro } from '../domain/money';
-import type { AppData, Capture, Day, Item, Kind } from '../domain/types';
-import { addBalance, addOneOff, confirmCapture, data, deleteOneOff, discardCapture, paidStamp, setEarly, setItemAmount, setPaid, setSkipped, updateOneOff } from '../state/store';
+import { type AppData, type Capture, type Day, type Item, type Kind, MAIN_ACCOUNT } from '../domain/types';
+import { addBalance, addOneOff, confirmCapture, data, deleteOneOff, deleteTransfer, discardCapture, paidStamp, setEarly, setItemAmount, setPaid, setSkipped, updateOneOff } from '../state/store';
 import { backupDue } from '../storage/backup';
+import { Conti } from './Conti';
 import { screen } from './Nav';
 
 export const viewMonth = signal(todayLocal().slice(0, 7));
@@ -30,6 +32,8 @@ const shortDate = (d: string) => `${d.slice(8)}/${d.slice(5, 7)}`;
 export const editingOneOff = signal<string | null>(null);
 /** Modulo di aggiunta aperto o chiuso (in alto, sotto il riepilogo). */
 export const addOpen = signal(false);
+/** Conto che si sta guardando ('' = tutti). Conta solo se i conti sono più di uno. */
+export const contoSel = signal('');
 /** Giorni aperti/chiusi a mano dall'utente (chiave = 'YYYY-MM-DD'); gli altri seguono la regola predefinita. */
 const dayOpen = signal<Record<string, boolean>>({});
 const WEEKDAYS = ['dom', 'lun', 'mar', 'mer', 'gio', 'ven', 'sab'];
@@ -39,7 +43,7 @@ const defaultOpen = (day: Day, list: Item[], today: Day) => day >= today || list
 
 const plain = (c: number) => (c / 100).toFixed(2).replace('.', ',');
 
-function BalanceForm({ label }: { label: string }) {
+function BalanceForm({ label, accountId, ariaLabel = 'Saldo del conto' }: { label: string; accountId?: string; ariaLabel?: string }) {
   const [v, setV] = useState('');
   const parsed = parseEuro(v);
   return (
@@ -47,10 +51,10 @@ function BalanceForm({ label }: { label: string }) {
       class="row"
       onSubmit={(e) => {
         e.preventDefault();
-        if (parsed !== null) void addBalance(parsed).then(() => setV(''));
+        if (parsed !== null) void addBalance(parsed, undefined, accountId).then(() => setV(''));
       }}
     >
-      <input inputMode="decimal" placeholder="es. 1.500,00" aria-label="Saldo del conto" value={v} onInput={(e) => setV(e.currentTarget.value)} />
+      <input inputMode="decimal" placeholder="es. 1.500,00" aria-label={ariaLabel} value={v} onInput={(e) => setV(e.currentTarget.value)} />
       <button type="submit" disabled={parsed === null}>{label}</button>
     </form>
   );
@@ -64,7 +68,9 @@ function ItemRow({ item, arretrato }: { item: Item; arretrato?: boolean }) {
   const label = arretrato ? `${item.name} ${fullDate}` : item.name;
   return (
     <li class={`item dated ${arretrato ? 'late' : ''} ${item.kind} ${item.paid ? 'done' : ''} ${item.skipped ? 'skipped' : ''}`}>
-      {item.autoDebit && item.paid ? (
+      {item.transferId ? (
+        <span class="auto-mark" role="img" aria-label="Trasferimento">⇄</span>
+      ) : item.autoDebit && item.paid ? (
         <span class="auto-mark" role="img" aria-label={item.kind === 'income' ? 'Incassata' : 'Pagata'}>✓</span>
       ) : item.autoDebit ? (
         <span class="auto-mark" aria-hidden="true">↻</span>
@@ -114,6 +120,11 @@ function ItemRow({ item, arretrato }: { item: Item; arretrato?: boolean }) {
           ) : (
             <button class="link" aria-label={`${arrived}: ${label}`} onClick={() => setChoosing(true)}>{arrived}</button>
           )}
+        </div>
+      ) : item.transferId ? (
+        <div class="actions">
+          <button class="link danger" aria-label={`Elimina: ${item.name}`}
+            onClick={() => { if (window.confirm('Eliminare questo trasferimento?')) void deleteTransfer(item.transferId as string); }}>Elimina</button>
         </div>
       ) : item.oneOffId ? (
         <div class="actions">
@@ -195,6 +206,8 @@ function AddOneOff() {
   const [paid, setAlreadyPaid] = useState(editing?.paid ?? false);
   const [categoryId, setCategoryId] = useState(editing?.categoryId ?? '');
   const [note, setNote] = useState(editing?.note ?? '');
+  const multi = hasMultipleAccounts(data.value);
+  const [accountId, setAccountId] = useState(editing ? (editing.accountId ?? MAIN_ACCOUNT) : contoSel.value || MAIN_ACCOUNT);
   const cents = parseEuro(amount);
   const formRef = useRef<HTMLFormElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -214,12 +227,12 @@ function AddOneOff() {
         if (!name.trim() || cents === null) return;
         if (editing) {
           const stamp = paid === editing.paid ? {} : paid ? paidStamp() : { paidOn: undefined, paidAt: undefined };
-          void updateOneOff(editing.id, { name: name.trim(), kind, amount: cents, day, paid, categoryId: categoryId || undefined, note: note.trim() || undefined, ...stamp });
+          void updateOneOff(editing.id, { name: name.trim(), kind, amount: cents, day, paid, categoryId: categoryId || undefined, note: note.trim() || undefined, accountId: multi && accountId !== MAIN_ACCOUNT ? accountId : undefined, ...stamp });
           editingOneOff.value = null;
           addOpen.value = false;
           return;
         }
-        void addOneOff({ name: name.trim(), kind, amount: cents, day, paid, ...(categoryId ? { categoryId } : {}), ...(note.trim() ? { note: note.trim() } : {}), ...(paid ? paidStamp() : {}) }).then(() => {
+        void addOneOff({ name: name.trim(), kind, amount: cents, day, paid, ...(categoryId ? { categoryId } : {}), ...(note.trim() ? { note: note.trim() } : {}), ...(multi && accountId !== MAIN_ACCOUNT ? { accountId } : {}), ...(paid ? paidStamp() : {}) }).then(() => {
           setCategoryId('');
           setNote('');
           setAlreadyPaid(false);
@@ -242,6 +255,15 @@ function AddOneOff() {
           </select>
         </label>
       </div>
+      {multi ? (
+        <div class="row">
+          <label class="field">Conto
+            <select aria-label="Conto voce" value={accountId} onChange={(e) => setAccountId(e.currentTarget.value)}>
+              {listAccounts(data.value).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          </label>
+        </div>
+      ) : null}
       <div class="row">
         <input placeholder="Descrizione (facoltativa)" aria-label="Descrizione voce" value={note} onInput={(e) => setNote(e.currentTarget.value)} />
       </div>
@@ -260,17 +282,23 @@ function AddOneOff() {
 }
 
 export function Mese() {
-  const d = data.value;
+  const full = data.value;
+  const multi = hasMultipleAccounts(full);
+  const sel = multi && listAccounts(full).some((a) => a.id === contoSel.value) ? contoSel.value : '';
+  const showAll = multi && sel === '';
+  // con più conti si guarda un conto alla volta oppure tutti insieme; con uno solo i dati sono quelli di sempre
+  const d = !multi ? full : sel ? accountView(full, sel) : allView(full);
   const start = `${viewMonth.value}-01`;
   const end = endOfMonth(start);
   const bal = latestBalance(d);
   const today = todayLocal();
+  const summary = showAll ? accountsSummary(full, today) : null;
   // le voci automatiche già passate sono già nel conto: non servono più nell'elenco
   const all = buildItems(d, start, end).filter((i) => !(i.autoDebit && i.paid && i.day < today));
   const byCategory = (i: Item) => !categoriaFiltro.value || (categoriaFiltro.value === '__none' ? !i.categoryId : i.categoryId === categoriaFiltro.value);
   const items = all.filter(passes[filtro.value]).filter(byCategory);
   const res = residual(d, today, today);
-  const av = available(d, today, d.settings.payDay ?? 10);
+  const av = available(d, today, d.settings.payDay ?? 10, multi ? payHorizon(full, today, full.settings.payDay ?? 10) : undefined);
   const debitsTotal = av ? av.debits.reduce((s, i) => s + i.amount, 0) : 0;
   const groups: Array<{ day: Day; list: Item[] }> = [];
   for (const i of items) {
@@ -309,11 +337,50 @@ export function Mese() {
         <button aria-label="Mese successivo" onClick={() => (viewMonth.value = addDays(end, 1).slice(0, 7))}>›</button>
       </header>
 
-      {!bal ? (
+      {multi ? (
+        <div class="row filters" role="group" aria-label="Conto">
+          <button class={`chip ${sel === '' ? 'active' : ''}`} aria-pressed={sel === ''} onClick={() => (contoSel.value = '')}>Tutti i conti</button>
+          {listAccounts(full).map((a) => (
+            <button key={a.id} class={`chip ${sel === a.id ? 'active' : ''}`} aria-pressed={sel === a.id} onClick={() => (contoSel.value = a.id)}>{a.name}</button>
+          ))}
+        </div>
+      ) : null}
+
+      {summary ? (
+        <section class="card summary" data-testid="conti-riepilogo">
+          <div>
+            <small>Sul conto (stimato), conti usabili</small>
+            <strong data-testid="residuo">{formatEuro(summary.usableResidual)}</strong>
+          </div>
+          <div>
+            <small>Da pagare prima del {summary.upTo.split('-').reverse().slice(0, 2).join('/')}</small>
+            <strong data-testid="da-pagare">{formatEuro(summary.usableResidual - summary.usableAvailable)}</strong>
+          </div>
+          <div class={`wide ${summary.usableAvailable < 0 ? 'neg' : 'pos'}`}>
+            <small>Usabile fino al {summary.upTo.split('-').reverse().slice(0, 2).join('/')}</small>
+            <strong class="big" data-testid="disponibile">{formatEuro(summary.usableAvailable)}</strong>
+          </div>
+          {summary.missing.length > 0 ? <p class="muted">Manca il saldo di: {summary.missing.map((a) => a.name).join(', ')}.</p> : null}
+          <ul class="items">
+            {summary.rows.map((r) => (
+              <li class="conto-line" key={r.account.id} data-testid="conto-riga">
+                <div class="drop">
+                  <span><strong>{r.account.name}</strong>{!r.account.usable ? <small class="muted"> · non conta in Usabile</small> : null}</span>
+                  <span data-testid="conto-importo">{r.residual === null ? 'saldo mancante' : formatEuro(r.residual)}</span>
+                </div>
+                <details>
+                  <summary>Aggiorna saldo</summary>
+                  <BalanceForm label="Aggiorna" accountId={r.account.id} ariaLabel={`Saldo di ${r.account.name}`} />
+                </details>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : !bal ? (
         <section class="card">
-          <h3>Inserisci il saldo</h3>
+          <h3>Inserisci il saldo{sel ? ` di ${accountName(full, sel)}` : ''}</h3>
           <p>Serve per calcolare quanto ti resta. Leggilo dalla banca e scrivilo qui.</p>
-          <BalanceForm label="Salva" />
+          <BalanceForm label="Salva" accountId={sel || undefined} />
         </section>
       ) : (
         <section class="card summary">
@@ -343,7 +410,7 @@ export function Mese() {
                 <li>Il risultato è <strong>Usabile</strong>: {formatEuro(av.value)}. È quanto puoi spendere senza andare in negativo prima di quella data.</li>
               </ol>
               <p class="muted">
-                {d.settings.salaryRuleId && d.rules.some((r) => r.id === d.settings.salaryRuleId)
+                {full.settings.salaryRuleId && full.rules.some((r) => r.id === full.settings.salaryRuleId)
                   ? 'La data è quella della prossima entrata della regola dello stipendio che hai scelto nelle Impostazioni: da lì in poi arrivano nuovi soldi.'
                   : `La data è il giorno ${d.settings.payDay ?? 10} del mese, impostato come "Data di riferimento" nelle Impostazioni: da lì in poi arrivano nuovi soldi.`}
                 {' '}Le entrate previste non vengono sommate finché non risultano incassate, e le uscite con addebito automatico entrano già nel saldo quando scatta la data.
@@ -365,14 +432,16 @@ export function Mese() {
           ) : null}
           <details>
             <summary>Aggiorna saldo</summary>
-            <BalanceForm label="Aggiorna" />
+            <BalanceForm label="Aggiorna" accountId={sel || undefined} />
           </details>
         </section>
       )}
 
+      <Conti />
+
       <details class="card add-card" open={addOpen.value || editingOneOff.value !== null} onToggle={(e) => { if (editingOneOff.value === null) addOpen.value = e.currentTarget.open; }}>
         <summary>{editingOneOff.value !== null ? 'Modifica la voce' : '+ Aggiungi una voce'}</summary>
-        <AddOneOff key={editingOneOff.value ?? 'new'} />
+        <AddOneOff key={`${editingOneOff.value ?? 'new'}|${sel}`} />
       </details>
 
       <div class="row filters" role="group" aria-label="Filtro voci">

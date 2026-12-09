@@ -1,8 +1,8 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { todayLocal } from '../../src/domain/days';
-import type { Item } from '../../src/domain/types';
-import { addBalance, addCapture, confirmCapture, discardCapture, addCategory, addGroup, deleteCategory, renameCategory, setEarly, addOneOff, deleteGroup, moveRuleToGroup, renameGroup, data, deleteOneOff, deleteRule, initStore, mutate, setItemAmount, setPaid, setSkipped, updateOneOff } from '../../src/state/store';
+import { type Item, MAIN_ACCOUNT } from '../../src/domain/types';
+import { addAccount, addTransfer, deleteAccount, deleteTransfer, updateAccount, addBalance, addCapture, confirmCapture, discardCapture, addCategory, addGroup, deleteCategory, renameCategory, setEarly, addOneOff, deleteGroup, moveRuleToGroup, renameGroup, data, deleteOneOff, deleteRule, initStore, mutate, setItemAmount, setPaid, setSkipped, updateOneOff } from '../../src/state/store';
 import { emptyData } from '../../src/storage/backup';
 import { openRepo } from '../../src/storage/repo';
 
@@ -176,5 +176,73 @@ describe('store', () => {
   it('setItemAmount crea un override con importo reale', async () => {
     await setItemAmount(ruleItem, 12345);
     expect(data.value.overrides[0]).toMatchObject({ ruleId: 'r1', day: '2026-11-24', amount: 12345 });
+  });
+});
+
+describe('conti', () => {
+  const cashId = () => (data.value.accounts ?? []).find((a) => a.name === 'Contanti')!.id;
+  it('il principale esiste già e non si può eliminare', async () => {
+    expect(data.value.accounts?.map((a) => a.id)).toEqual([MAIN_ACCOUNT]);
+    await deleteAccount(MAIN_ACCOUNT, null);
+    expect(data.value.accounts).toHaveLength(1);
+  });
+  it('aggiunge e modifica un conto', async () => {
+    await addAccount('  Contanti ', 'contanti', true);
+    expect(data.value.accounts?.[1]).toMatchObject({ name: 'Contanti', kind: 'contanti', usable: true });
+    await updateAccount(cashId(), { name: 'Cassa', usable: false });
+    expect(data.value.accounts?.[1]).toMatchObject({ name: 'Cassa', usable: false });
+  });
+  it('il saldo si salva per conto e per il principale non scrive accountId', async () => {
+    await addAccount('Contanti', 'contanti', true);
+    await addBalance(100000, '2026-11-03');
+    await addBalance(5000, '2026-11-03', cashId());
+    await addBalance(6000, '2026-11-03', cashId());
+    expect(data.value.balances).toHaveLength(2);
+    expect(data.value.balances.find((b) => !b.accountId)?.value).toBe(100000);
+    expect(data.value.balances.find((b) => b.accountId === cashId())?.value).toBe(6000);
+  });
+  it('un trasferimento tra lo stesso conto o di importo nullo non si registra', async () => {
+    await addAccount('Contanti', 'contanti', true);
+    await addTransfer({ from: MAIN_ACCOUNT, to: MAIN_ACCOUNT, amount: 1000, day: '2026-11-10' });
+    await addTransfer({ from: MAIN_ACCOUNT, to: cashId(), amount: 0, day: '2026-11-10' });
+    expect(data.value.transfers ?? []).toHaveLength(0);
+    await addTransfer({ from: MAIN_ACCOUNT, to: cashId(), amount: 2000, day: '2026-11-10', note: 'prelievo' });
+    expect(data.value.transfers?.[0]).toMatchObject({ amount: 2000, note: 'prelievo' });
+    await deleteTransfer(data.value.transfers![0].id);
+    expect(data.value.transfers).toHaveLength(0);
+  });
+  it('eliminando un conto si possono spostare voci e regole sul principale', async () => {
+    await addAccount('Contanti', 'contanti', true);
+    const id = cashId();
+    await addBalance(5000, '2026-11-03', id);
+    await addOneOff({ name: 'caffè', kind: 'expense', amount: 200, day: '2026-11-04', paid: false, accountId: id });
+    await mutate((d) => ({ ...d, rules: [{ id: 'r', name: 'x', kind: 'expense', amount: 100, variable: false, rrule: 'FREQ=MONTHLY;BYMONTHDAY=5', start: '2026-01-01', active: true, accountId: id }] }));
+    await addTransfer({ from: MAIN_ACCOUNT, to: id, amount: 2000, day: '2026-11-10' });
+    await deleteAccount(id, MAIN_ACCOUNT);
+    expect(data.value.accounts).toHaveLength(1);
+    expect(data.value.oneOffs[0].accountId).toBeUndefined();
+    expect(data.value.rules[0].accountId).toBeUndefined();
+    expect(data.value.balances).toHaveLength(0);
+    expect(data.value.transfers).toHaveLength(0); // principale → principale non ha senso
+  });
+  it('eliminando un conto si possono eliminare anche le sue voci', async () => {
+    await addAccount('Contanti', 'contanti', true);
+    const id = cashId();
+    await addOneOff({ name: 'caffè', kind: 'expense', amount: 200, day: '2026-11-04', paid: false, accountId: id });
+    await addOneOff({ name: 'spesa', kind: 'expense', amount: 900, day: '2026-11-04', paid: false });
+    await mutate((d) => ({ ...d, rules: [{ id: 'r', name: 'x', kind: 'expense', amount: 100, variable: false, rrule: 'FREQ=MONTHLY;BYMONTHDAY=5', start: '2026-01-01', active: true, accountId: id }], overrides: [{ ruleId: 'r', day: '2026-11-05', paid: true }] }));
+    await deleteAccount(id, null);
+    expect(data.value.oneOffs.map((o) => o.name)).toEqual(['spesa']);
+    expect(data.value.rules).toHaveLength(0);
+    expect(data.value.overrides).toHaveLength(0);
+  });
+  it('spostando su un altro conto i trasferimenti seguono', async () => {
+    await addAccount('Contanti', 'contanti', true);
+    await addAccount('Risparmi', 'accantonamento', false);
+    const cash = cashId();
+    const save = (data.value.accounts ?? []).find((a) => a.name === 'Risparmi')!.id;
+    await addTransfer({ from: MAIN_ACCOUNT, to: cash, amount: 2000, day: '2026-11-10' });
+    await deleteAccount(cash, save);
+    expect(data.value.transfers?.[0]).toMatchObject({ from: MAIN_ACCOUNT, to: save });
   });
 });

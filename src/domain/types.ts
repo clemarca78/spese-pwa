@@ -2,6 +2,28 @@ export type Day = string; // 'YYYY-MM-DD'
 export type Cents = number; // intero
 export type Kind = 'income' | 'expense';
 
+/** Conto di riferimento: ci finiscono regole, voci e saldi senza conto. Non si elimina. */
+export const MAIN_ACCOUNT = 'a-principale';
+export type AccountKind = 'corrente' | 'contanti' | 'accantonamento' | 'altro';
+export interface Account {
+  id: string;
+  name: string;
+  kind: AccountKind;
+  /** Conta nella somma "Usabile" (i soldi che puoi spendere). */
+  usable: boolean;
+}
+/** Soldi spostati da un conto all'altro (prelievo, versamento): non è una spesa né un'entrata. */
+export interface Transfer {
+  id: string;
+  from: string;
+  to: string;
+  amount: Cents;
+  day: Day;
+  note?: string;
+  /** Istante in cui l'hai registrato: dice se è dopo o prima dell'ultimo saldo di ciascun conto. */
+  at: string;
+}
+
 export interface Rule {
   id: string;
   name: string;
@@ -23,6 +45,8 @@ export interface Rule {
   categoryId?: string;
   /** Descrizione libera (facoltativa). */
   note?: string;
+  /** Conto su cui pesa (assente = principale). */
+  accountId?: string;
 }
 export interface Category {
   id: string;
@@ -38,6 +62,7 @@ export interface Capture {
   time?: string;
   card?: string;
   source?: string;
+  accountId?: string;
   createdAt: string;
 }
 export interface RuleGroup {
@@ -67,12 +92,17 @@ export interface OneOff {
   categoryId?: string;
   /** Descrizione libera (facoltativa). */
   note?: string;
+  accountId?: string;
+  /** Solo nelle voci calcolate dai trasferimenti: non si salva. */
+  transferId?: string;
 }
 export interface Balance {
   value: Cents;
   day: Day;
   /** Istante in cui hai inserito il saldo (assente nei saldi vecchi). */
   at?: string;
+  /** Conto del saldo (assente = principale). */
+  accountId?: string;
 }
 export interface Settings {
   varieEnabled: boolean;
@@ -94,6 +124,9 @@ export interface AppData {
   schemaVersion: 1;
   updatedAt: string;
   rules: Rule[];
+  /** Conti (il principale c'è sempre). */
+  accounts?: Account[];
+  transfers?: Transfer[];
   groups?: RuleGroup[];
   /** I gruppi predefiniti (Entrate, Uscite con addebito automatico, Altre uscite) sono stati creati. */
   defaultGroupsSeeded?: boolean;
@@ -134,6 +167,8 @@ export interface Item {
   autoDebit?: boolean;
   categoryId?: string;
   note?: string;
+  accountId?: string;
+  transferId?: string;
   /** Importo fisso (regola non variabile o voce inserita): non si modifica dall'elenco. */
   locked?: boolean;
 }

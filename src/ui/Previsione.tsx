@@ -4,7 +4,9 @@ import { latestBalance } from '../domain/calc';
 import { estimateDailyVarie } from '../domain/varie';
 import { savingsPlan } from '../domain/savings';
 import { parseEuro } from '../domain/money';
-import { monthLabel } from '../domain/days';
+import { hasMultipleAccounts, planData } from '../domain/accounts';
+import { monthLabel, todayLocal } from '../domain/days';
+import type { AppData } from '../domain/types';
 import { biggestDrops, cumulativeFlows, firstBelow, forecast, monthlyFlows } from '../domain/forecast';
 import { formatEuro } from '../domain/money';
 import { data, mutate } from '../state/store';
@@ -16,8 +18,7 @@ const showIncome = signal(true);
 const showExpense = signal(true);
 const fmtDay = (d: string) => d.split('-').reverse().join('/');
 
-function Accantonamento() {
-  const d = data.value;
+function Accantonamento({ d }: { d: AppData }) {
   const g = d.goal;
   const [name, setName] = useState(g?.name ?? '');
   const [amount, setAmount] = useState(g ? String(g.amount / 100).replace('.', ',') : '');
@@ -100,7 +101,7 @@ function Accantonamento() {
 }
 
 export function Previsione() {
-  const d = data.value;
+  const d = planData(data.value, todayLocal());
   const bal = latestBalance(d);
   if (!bal) {
     return (
@@ -121,6 +122,7 @@ export function Previsione() {
   return (
     <main class="screen">
       <h2>Previsione</h2>
+      {hasMultipleAccounts(data.value) ? <p class="muted" data-testid="conti-nota">Calcolata sui conti che contano in Usabile, sommati. Con più conti, per le spese varie scrivi l&apos;importo mensile a mano.</p> : null}
       <div class="row horizons" role="group" aria-label="Orizzonte">
         {HORIZONS.map(([label, days]) => (
           <button key={label} class={horizonDays.value === days ? 'chip active' : 'chip'} onClick={() => (horizonDays.value = days)}>
@@ -226,7 +228,7 @@ export function Previsione() {
           <strong class={total.income - total.expense < 0 ? 'neg' : 'pos'}>Differenza {formatEuro(total.income - total.expense)}</strong>
         </div>
       </section>
-      <Accantonamento />
+      <Accantonamento d={d} />
       <section class="card">
         <h3>Giorni critici</h3>
         <ul class="items">

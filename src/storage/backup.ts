@@ -1,5 +1,5 @@
 import { RRule } from 'rrule';
-import type { AppData, Category, Cents, Rule, RuleGroup, Settings } from '../domain/types';
+import { type Account, type AppData, type Category, type Cents, MAIN_ACCOUNT, type Rule, type RuleGroup, type Settings } from '../domain/types';
 
 export class ImportError extends Error {}
 
@@ -61,8 +61,15 @@ export function ensureDefaultCategories(d: AppData): AppData {
   return { ...d, categories: [...STANDARD_CATEGORIES.filter((c) => !have.has(c.id)), ...mine], defaultCategoriesSeeded: true };
 }
 
-/** Gruppi e categorie standard, creati alla prima volta. */
-export const ensureDefaults = (d: AppData): AppData => ensureDefaultCategories(ensureDefaultGroups(d));
+/** Il conto principale c'è sempre: ci finisce tutto ciò che non ha un conto. */
+export function ensureDefaultAccounts(d: AppData): AppData {
+  if ((d.accounts ?? []).some((a) => a.id === MAIN_ACCOUNT)) return d;
+  const main: Account = { id: MAIN_ACCOUNT, name: 'Conto principale', kind: 'corrente', usable: true };
+  return { ...d, accounts: [main, ...(d.accounts ?? [])] };
+}
+
+/** Gruppi, categorie e conto principale standard, creati alla prima volta. */
+export const ensureDefaults = (d: AppData): AppData => ensureDefaultAccounts(ensureDefaultCategories(ensureDefaultGroups(d)));
 
 export function exportJson(d: AppData): string {
   return JSON.stringify(d, null, 2);
@@ -100,6 +107,7 @@ function checkRule(r: unknown): Rule {
   if (o.categoryId !== undefined && typeof o.categoryId !== 'string') fail(`regola ${name}: categoria non valida`);
   if (o.groupId !== undefined && typeof o.groupId !== 'string') fail(`regola ${name}: gruppo non valido`);
   if (o.note !== undefined && typeof o.note !== 'string') fail(`regola ${name}: descrizione non valida`);
+  if (o.accountId !== undefined && typeof o.accountId !== 'string') fail(`regola ${name}: conto non valido`);
   if (o.autoDebit !== undefined && typeof o.autoDebit !== 'boolean') fail(`regola ${name}: addebito automatico non valido`);
   if (o.monthAmounts !== undefined) {
     const m = obj(o.monthAmounts, `regola ${name}: importi per mese`);
@@ -140,6 +148,15 @@ function checkGroups(v: unknown): RuleGroup[] {
   });
 }
 
+function checkAccounts(v: unknown): void {
+  arr(v, 'conti').forEach((a) => {
+    const x = obj(a, 'conto');
+    if (typeof x.id !== 'string' || typeof x.name !== 'string' || !x.name.trim()) fail('conto non valido');
+    if (!['corrente', 'contanti', 'accantonamento', 'altro'].includes(x.kind as string)) fail('conto: tipo non valido');
+    if (typeof x.usable !== 'boolean') fail('conto non valido');
+  });
+}
+
 function parseJson(text: string): Obj {
   let v: unknown;
   try {
@@ -161,6 +178,16 @@ export function parseImport(text: string): AppData {
   arr(o.rules, 'regole').forEach(checkRule);
   if (o.groups !== undefined) checkGroups(o.groups);
   if (o.categories !== undefined) checkCategories(o.categories);
+  if (o.accounts !== undefined) checkAccounts(o.accounts);
+  if (o.transfers !== undefined) {
+    arr(o.transfers, 'trasferimenti').forEach((v) => {
+      const x = obj(v, 'trasferimento');
+      if (typeof x.id !== 'string' || typeof x.from !== 'string' || typeof x.to !== 'string' || typeof x.at !== 'string') fail('trasferimento non valido');
+      int(x.amount, 'trasferimento');
+      day(x.day, 'trasferimento');
+      if (x.note !== undefined && typeof x.note !== 'string') fail('trasferimento non valido');
+    });
+  }
   arr(o.overrides, 'override').forEach((v) => {
     const x = obj(v, 'override');
     if (typeof x.ruleId !== 'string') fail('override non valido');
@@ -180,12 +207,14 @@ export function parseImport(text: string): AppData {
     if (x.paidAt !== undefined && typeof x.paidAt !== 'string') fail('voce non valida');
     if (x.categoryId !== undefined && typeof x.categoryId !== 'string') fail('voce non valida');
     if (x.note !== undefined && typeof x.note !== 'string') fail('voce non valida');
+    if (x.accountId !== undefined && typeof x.accountId !== 'string') fail('voce non valida');
   });
   arr(o.balances, 'saldi').forEach((v) => {
     const x = obj(v, 'saldo');
     int(x.value, 'saldo');
     day(x.day, 'saldo');
     if (x.at !== undefined && typeof x.at !== 'string') fail('saldo non valido');
+    if (x.accountId !== undefined && typeof x.accountId !== 'string') fail('saldo non valido');
   });
   if (o.captures !== undefined) {
     arr(o.captures, 'spese da confermare').forEach((v) => {

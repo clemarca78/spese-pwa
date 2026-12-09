@@ -2,7 +2,8 @@ import { signal } from '@preact/signals';
 import { latestBalance } from '../domain/calc';
 import { type CaptureDraft, isDuplicateCapture, merchantKey } from '../domain/captures';
 import { todayLocal } from '../domain/days';
-import type { AppData, Cents, Day, Item, Kind, OneOff, Override } from '../domain/types';
+import { accountView, listAccounts } from '../domain/accounts';
+import { type Account, type AccountKind, type AppData, type Cents, type Day, type Item, type Kind, MAIN_ACCOUNT, type OneOff, type Override } from '../domain/types';
 import { emptyData, ensureDefaults } from '../storage/backup';
 import type { Repo } from '../storage/repo';
 
@@ -37,8 +38,13 @@ export async function mutate(fn: (d: AppData) => AppData): Promise<void> {
   syncHook?.();
 }
 
-export function addBalance(value: Cents, day: Day = todayLocal()): Promise<void> {
-  return mutate((d) => ({ ...d, balances: [...d.balances.filter((b) => b.day !== day), { value, day, at: new Date().toISOString() }] }));
+/** Saldo di un conto (senza `accountId` il principale). Per il principale il campo non si scrive: i dati restano uguali a prima. */
+export function addBalance(value: Cents, day: Day = todayLocal(), accountId: string = MAIN_ACCOUNT): Promise<void> {
+  const same = (d: AppData, b: { accountId?: string }) => (b.accountId && listAccounts(d).some((a) => a.id === b.accountId) ? b.accountId : MAIN_ACCOUNT) === accountId;
+  return mutate((d) => ({
+    ...d,
+    balances: [...d.balances.filter((b) => !(b.day === day && same(d, b))), { value, day, at: new Date().toISOString(), ...(accountId !== MAIN_ACCOUNT ? { accountId } : {}) }],
+  }));
 }
 
 const dropUndefined = <T extends object>(o: T): T =>
@@ -71,7 +77,7 @@ export function setPaid(item: Item, paid: boolean): Promise<void> {
  * altrimenti vale il momento di adesso, come una spunta.
  */
 export function setEarly(item: Item, inBalance: boolean): Promise<void> {
-  const bal = latestBalance(data.value);
+  const bal = latestBalance(accountView(data.value, item.accountId ?? MAIN_ACCOUNT));
   const stamp = inBalance && bal ? { paidOn: bal.day, paidAt: undefined } : paidStamp();
   return mutate((d) => upsertOverride(d, item, { paid: true, ...stamp }));
 }
@@ -224,4 +230,56 @@ export function deleteRule(id: string): Promise<void> {
 
 export function addOneOff(o: Omit<OneOff, 'id'>): Promise<void> {
   return mutate((d) => ({ ...d, oneOffs: [...d.oneOffs, { ...o, id: crypto.randomUUID() }] }));
+}
+
+export function addAccount(name: string, kind: AccountKind, usable: boolean): Promise<void> {
+  return mutate((d) => ({ ...d, accounts: [...listAccounts(d), { id: crypto.randomUUID(), name: name.trim(), kind, usable }] }));
+}
+
+export function updateAccount(id: string, patch: Partial<Omit<Account, 'id'>>): Promise<void> {
+  return mutate((d) => ({
+    ...d,
+    accounts: listAccounts(d).map((a) => (a.id === id ? { ...a, ...patch, ...(patch.name !== undefined ? { name: patch.name.trim() } : {}) } : a)),
+  }));
+}
+
+/**
+ * Elimina un conto (il principale no). Con `moveTo` regole, voci, spese da confermare e trasferimenti passano a quel conto;
+ * senza (`null`) spariscono con il conto. I saldi del conto eliminato spariscono sempre: non hanno senso su un altro conto.
+ */
+export function deleteAccount(id: string, moveTo: string | null): Promise<void> {
+  if (id === MAIN_ACCOUNT) return Promise.resolve();
+  return mutate((d) => {
+    const mine = (x: { accountId?: string }) => x.accountId === id;
+    const doomedRules = new Set(moveTo ? [] : d.rules.filter(mine).map((r) => r.id));
+    const retarget = <T extends { accountId?: string }>(x: T): T => {
+      if (!mine(x)) return x;
+      const { accountId: _drop, ...rest } = x;
+      return (moveTo && moveTo !== MAIN_ACCOUNT ? { ...rest, accountId: moveTo } : rest) as T;
+    };
+    return {
+      ...d,
+      accounts: listAccounts(d).filter((a) => a.id !== id),
+      rules: d.rules.filter((r) => !doomedRules.has(r.id)).map(retarget),
+      overrides: d.overrides.filter((o) => !doomedRules.has(o.ruleId)),
+      oneOffs: d.oneOffs.filter((o) => moveTo || !mine(o)).map(retarget),
+      captures: (d.captures ?? []).map(retarget),
+      balances: d.balances.filter((b) => !mine(b)),
+      transfers: (d.transfers ?? [])
+        .filter((t) => moveTo !== null && (t.from === id || t.to === id) ? (t.from === id ? t.to : t.from) !== moveTo : t.from !== id && t.to !== id)
+        .map((t) => ({ ...t, from: t.from === id ? (moveTo as string) : t.from, to: t.to === id ? (moveTo as string) : t.to })),
+    };
+  });
+}
+
+export function addTransfer(t: { from: string; to: string; amount: Cents; day: Day; note?: string }): Promise<void> {
+  if (t.from === t.to || t.amount <= 0) return Promise.resolve();
+  return mutate((d) => ({
+    ...d,
+    transfers: [...(d.transfers ?? []), { id: crypto.randomUUID(), from: t.from, to: t.to, amount: t.amount, day: t.day, ...(t.note ? { note: t.note } : {}), at: new Date().toISOString() }],
+  }));
+}
+
+export function deleteTransfer(id: string): Promise<void> {
+  return mutate((d) => ({ ...d, transfers: (d.transfers ?? []).filter((t) => t.id !== id) }));
 }

@@ -1,9 +1,10 @@
 import { useState } from 'preact/hooks';
+import { accountName, hasMultipleAccounts, listAccounts } from '../domain/accounts';
 import { addDays, todayLocal } from '../domain/days';
 import { formatEuro, parseEuro } from '../domain/money';
 import { expandRule } from '../domain/recurrence';
 import { buildRrule, parseRrule, validateSpec, type RecurrenceSpec } from '../domain/ruleBuilder';
-import type { Kind, Rule } from '../domain/types';
+import { type Kind, MAIN_ACCOUNT, type Rule } from '../domain/types';
 import { defaultGroupId } from '../storage/backup';
 import { addGroup, data, deleteGroup, deleteRule, moveRuleToGroup, mutate, renameGroup } from '../state/store';
 
@@ -46,6 +47,7 @@ export function Regole() {
   const [groupTouched, setGroupTouched] = useState(false);
   const [categoryId, setCategoryId] = useState('');
   const [note, setNote] = useState('');
+  const [accountId, setAccountId] = useState(MAIN_ACCOUNT);
   const [newGroup, setNewGroup] = useState('');
   const [groupError, setGroupError] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -63,13 +65,13 @@ export function Regole() {
   })();
 
   function reset() {
-    setEditingId(null); setName(''); setAmount(''); setVariable(false); setAutoDebit(false); setPerMonth(false); setMonthVals({}); setKind('expense'); setGroupId(''); setGroupTouched(false); setCategoryId(''); setNote('');
+    setEditingId(null); setName(''); setAmount(''); setVariable(false); setAutoDebit(false); setPerMonth(false); setMonthVals({}); setKind('expense'); setGroupId(''); setGroupTouched(false); setCategoryId(''); setNote(''); setAccountId(MAIN_ACCOUNT);
     setSpec(EMPTY_SPEC); setStart(todayLocal()); setEnd(''); setError(null); setView('list');
   }
 
   function edit(r: Rule) {
     setEditingId(r.id); setName(r.name); setKind(r.kind);
-    setAmount((r.amount / 100).toFixed(2).replace('.', ',')); setVariable(r.variable); setAutoDebit(r.autoDebit ?? false); setGroupId(r.groupId ?? ''); setGroupTouched(true); setCategoryId(r.categoryId ?? ''); setNote(r.note ?? '');
+    setAmount((r.amount / 100).toFixed(2).replace('.', ',')); setVariable(r.variable); setAutoDebit(r.autoDebit ?? false); setGroupId(r.groupId ?? ''); setGroupTouched(true); setCategoryId(r.categoryId ?? ''); setNote(r.note ?? ''); setAccountId(r.accountId ?? MAIN_ACCOUNT);
     setPerMonth(!!r.monthAmounts);
     setMonthVals(Object.fromEntries(Object.entries(r.monthAmounts ?? {}).map(([m, c]) => [Number(m), (c / 100).toFixed(2).replace('.', ',')])));
     setSpec(parseRrule(r.rrule)); setStart(r.start); setEnd(r.end ?? ''); setError(null); setView('form');
@@ -95,6 +97,7 @@ export function Regole() {
       ...(autoDebit ? { autoDebit: true } : {}),
       ...(monthAmounts ? { monthAmounts } : {}),
       ...(note.trim() ? { note: note.trim() } : {}),
+      ...(hasMultipleAccounts(data.value) && accountId !== MAIN_ACCOUNT && listAccounts(data.value).some((a) => a.id === accountId) ? { accountId } : {}),
       ...(categoryId && (data.value.categories ?? []).some((c) => c.id === categoryId) ? { categoryId } : {}),
       ...(effectiveGroup && known.has(effectiveGroup) ? { groupId: effectiveGroup } : {}),
     };
@@ -215,7 +218,7 @@ export function Regole() {
                   <span class="day">{r.kind === 'income' ? '+' : '−'}</span>
                   <span class="name">
                     {r.name}
-                    <small> {r.monthAmounts ? 'importi per mese' : formatEuro(r.amount)}{r.variable ? ' (variabile)' : ''}{r.autoDebit ? ` · ${r.kind === 'income' ? 'accredito' : 'addebito'} automatico` : ''}{r.categoryId && (data.value.categories ?? []).find((c) => c.id === r.categoryId) ? ` · ${(data.value.categories ?? []).find((c) => c.id === r.categoryId)?.name}` : ''}{nextDates(r, 1)[0] ? ` · prossima ${fmtDay(nextDates(r, 1)[0])}` : ''}</small>
+                    <small> {r.monthAmounts ? 'importi per mese' : formatEuro(r.amount)}{r.variable ? ' (variabile)' : ''}{r.autoDebit ? ` · ${r.kind === 'income' ? 'accredito' : 'addebito'} automatico` : ''}{r.categoryId && (data.value.categories ?? []).find((c) => c.id === r.categoryId) ? ` · ${(data.value.categories ?? []).find((c) => c.id === r.categoryId)?.name}` : ''}{nextDates(r, 1)[0] ? ` · prossima ${fmtDay(nextDates(r, 1)[0])}` : ''}{hasMultipleAccounts(data.value) && r.accountId ? ` · ${accountName(data.value, r.accountId)}` : ''}</small>
                     {r.note ? <small class="note" data-testid="rule-note">{r.note}</small> : null}
                   </span>
                   <span class="actions">
@@ -270,6 +273,15 @@ export function Regole() {
           </select>
           <label class="check"><input type="checkbox" checked={variable} onChange={(e) => setVariable(e.currentTarget.checked)} /> Importo variabile (stima)</label>
         </div>
+        {hasMultipleAccounts(data.value) ? (
+          <div class="row">
+            <label class="field">Conto
+              <select aria-label="Conto regola" value={accountId} onChange={(e) => setAccountId(e.currentTarget.value)}>
+                {listAccounts(data.value).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </select>
+            </label>
+          </div>
+        ) : null}
         <div class="row">
           <label class="field">Categoria
             <select aria-label="Categoria" value={categoryId} onChange={(e) => setCategoryId(e.currentTarget.value)}>

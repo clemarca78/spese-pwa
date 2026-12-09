@@ -1,6 +1,6 @@
 # Spese PWA: contesto del progetto
 
-Ultimo aggiornamento: 2026-11-13.
+Ultimo aggiornamento: 2026-12-09.
 
 ## Cos'è
 PWA personale per le spese, usata sul telefono Android dell'utente al posto di un Excel. I dati restano sul telefono (IndexedDB) con sincronizzazione/backup su Google Drive.
@@ -54,3 +54,12 @@ Serve a mettere da parte soldi per un obiettivo (es. comunione, maggio 2027) sen
 - Le spese varie si stimano dai saldi: con meno di 2 saldi il valore era 0 e i mesi risultavano troppo ricchi. Per questo c'è il campo "Spese varie al mese".
 - Le Impostazioni mostrano la data di compilazione (`__APP_BUILD__`, definita in `vite.config.ts`) per verificare l'aggiornamento della PWA sul telefono.
 - Confermato dall'utente: l'importo consigliato risulta sostenibile.
+
+## Più conti (aggiunto il 2026-12-09)
+Servono per distinguere la liquidità: conto corrente, contanti (prelievi), accantonamento, altri conti.
+- Dati: `AppData.accounts` (`Account {id, name, kind, usable}`; il principale `a-principale` c'è sempre, `ensureDefaultAccounts`, non si elimina), `AppData.transfers` (`Transfer {from, to, amount, day, note?, at}`), `accountId` opzionale su `Balance`, `Rule`, `OneOff`, `Capture`. Senza `accountId` (o con un conto sparito) vale il principale: i backup vecchi si importano senza modifiche e per il principale il campo non si scrive.
+- Idea di fondo: `src/domain/accounts.ts` costruisce la "vista" di un conto (`accountView`: suoi saldi, regole, voci e trasferimenti) e i calcoli di sempre (`residual`, `available`, `forecast`) funzionano senza cambiare. Un trasferimento diventa due voci già pagate (uscita e entrata, con `paidAt = at`), quindi segue la stessa regola "dopo o prima del saldo" delle altre spese.
+- Usabile con più conti: `accountsSummary` somma residuo e disponibile dei conti con `usable`. Il giorno di riferimento (stipendio) è uno solo (`payHorizon`, parametro opzionale di `available`).
+- Mese: con più conti compaiono i chip "Tutti i conti / <conto>" (`contoSel`), la scheda riepilogo con una riga per conto e il saldo per conto; con un solo conto la schermata è identica a prima. Voci e regole hanno il campo Conto. Scheda "Conti e trasferimenti" (`src/ui/Conti.tsx`): aggiungere, rinominare, cambiare tipo e "Conta in Usabile", eliminare (spostando o eliminando regole e voci; i saldi del conto sparito si eliminano sempre) e registrare trasferimenti.
+- Previsione, Simula e Accantonamento usano `planData`: con più conti, la somma dei conti usabili (un saldo di oggi pari alla somma dei residui). Limite: con più conti la stima delle spese varie dai saldi non è possibile, serve l'importo mensile a mano.
+- Non fatto: obiettivo di accantonamento collegato al conto "Accantonamento"; Previsione per un singolo conto; conto sulle spese catturate dalle notifiche (vanno sul principale, si cambia con Modifica).

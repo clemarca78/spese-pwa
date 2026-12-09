@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { planData } from '../domain/accounts';
 import { latestBalance } from '../domain/calc';
 import { addDays, diffDays, todayLocal } from '../domain/days';
 import { forecast } from '../domain/forecast';
@@ -24,7 +25,8 @@ export function Simula({ today = todayLocal() }: { today?: Day }) {
   const [margin, setMargin] = useState('0');
   const [dateA, setDateA] = useState<Day>(today);
 
-  const bal = latestBalance(data.value);
+  const plan = planData(data.value, today);
+  const bal = latestBalance(plan);
   if (!bal) {
     return (
       <main class="screen">
@@ -40,7 +42,7 @@ export function Simula({ today = todayLocal() }: { today?: Day }) {
   const windowEnd = addDays(from, WINDOW_DAYS);
   const lastNeeded = mode === 'A' ? dateA : windowEnd;
   const horizon = Math.max(diffDays(bal.day, lastNeeded), 0) + WINDOW_DAYS;
-  const points = forecast(data.value, horizon);
+  const points = forecast(plan, horizon);
 
   const sim = mode === 'A' && cents !== null && cents > 0 ? simulateAt(points, cents, dateA, marginCents) : null;
   const feas = mode === 'B' && cents !== null && cents > 0 ? findFeasible(points, cents, marginCents, from, windowEnd) : null;

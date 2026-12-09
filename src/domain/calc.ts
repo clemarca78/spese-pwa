@@ -63,16 +63,21 @@ function salaryHorizon(data: AppData, today: Day): Day | undefined {
   return buildItems(data, addDays(today, 1), addDays(today, 400), today).find((i) => i.ruleId === rule.id && !i.skipped && !i.paid)?.day;
 }
 
+/** Giorno fino al quale si guardano le uscite: prossimo stipendio (regola scelta) o giorno di riferimento. */
+export function payHorizon(data: AppData, today: Day, payDay: number): Day {
+  return salaryHorizon(data, today) ?? nextPayDay(today, payDay);
+}
+
 /**
  * Disponibile da spendere = residuo − tutte le uscite non ancora pagate (ricorrenti e segnate)
  * dopo il saldo e prima del prossimo giorno dello stipendio (quel giorno arrivano i soldi). Le entrate previste non si
  * sommano finché non le incassi: serve a non andare in negativo prima dello stipendio.
  */
-export function available(data: AppData, today: Day, payDay: number): Available | null {
+export function available(data: AppData, today: Day, payDay: number, horizon?: Day): Available | null {
   const bal = latestBalance(data);
   const res = residual(data, today, today);
   if (!bal || res === null) return null;
-  const upTo = salaryHorizon(data, today) ?? nextPayDay(today, payDay);
+  const upTo = horizon ?? payHorizon(data, today, payDay);
   const debits = buildItems(data, addDays(bal.day, 1), addDays(upTo, -1), today).filter((i) => i.kind === 'expense' && !i.paid && !i.skipped);
   return { value: res - debits.reduce((s, i) => s + i.amount, 0), upTo, debits };
 }
