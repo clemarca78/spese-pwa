@@ -295,7 +295,8 @@ export function Mese() {
   const today = todayLocal();
   const summary = showAll ? accountsSummary(full, today) : null;
   // le voci automatiche già passate sono già nel conto: non servono più nell'elenco
-  const all = buildItems(d, start, end).filter((i) => !(i.autoDebit && i.paid && i.day < today));
+  // gli addebiti automatici già avvenuti sono già nel conto: restano nascosti, salvo nel filtro Pagate. Le entrate (lo stipendio) si vedono sempre
+  const all = buildItems(d, start, end).filter((i) => !(i.kind === 'expense' && i.autoDebit && i.paid && i.day < today && filtro.value !== 'pagate'));
   const byCategory = (i: Item) => !categoriaFiltro.value || (categoriaFiltro.value === '__none' ? !i.categoryId : i.categoryId === categoriaFiltro.value);
   const items = all.filter(passes[filtro.value]).filter(byCategory);
   const res = residual(d, today, today);

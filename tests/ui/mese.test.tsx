@@ -195,12 +195,14 @@ describe('Mese', () => {
       { id: 'pal', name: 'Palestra', kind: 'expense', amount: 4000, variable: false, rrule: 'FREQ=MONTHLY;BYMONTHDAY=10', start: '2026-11-01', active: true },
     ];
     data.value = d;
-    const { queryByText, container } = render(<Mese />); // oggi: 20/11
-    expect(queryByText('Tim')).toBeNull();
-    expect(queryByText('INPS')).toBeNull();
+    const { queryByText, container, getByText } = render(<Mese />); // oggi: 20/11
+    expect(queryByText('Tim')).toBeNull(); // addebito già avvenuto: è già nel conto
+    expect(queryByText('INPS')).toBeTruthy(); // le entrate restano visibili (es. lo stipendio)
     expect(queryByText('Assicurazione')).toBeTruthy(); // 27/11: non è ancora passata
     expect(queryByText('Palestra')).toBeTruthy(); // non automatica: resta finché non la spunti
     expect(tid(container, 'residuo')).toContain('1.675,91'); // 1.500,00 - 27,89 + 203,80
+    fireEvent.click(getByText('Pagate'));
+    expect(queryByText('Tim')).toBeTruthy(); // nel filtro Pagate si vedono anche gli addebiti già avvenuti
   });
   it('la voce automatica che scade oggi resta in elenco con la spunta, da domani sparisce', () => {
     const d = emptyData();
