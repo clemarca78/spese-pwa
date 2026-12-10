@@ -10,6 +10,7 @@ import { formatEuro, parseEuro } from '../domain/money';
 import { type AppData, type Capture, type Day, type Item, type Kind, MAIN_ACCOUNT } from '../domain/types';
 import { addBalance, addOneOff, confirmCapture, data, deleteOneOff, deleteTransfer, discardCapture, paidStamp, setEarly, setItemAmount, setPaid, setSkipped, updateOneOff } from '../state/store';
 import { backupDue } from '../storage/backup';
+import { CategoryBars, CategoryTrend, KindToggle } from './CategoryCharts';
 import { Conti } from './Conti';
 import { screen } from './Nav';
 
@@ -25,7 +26,7 @@ const passes: Record<Filtro, (i: Item) => boolean> = {
 export const filtro = signal<Filtro>('tutte');
 /** '' = tutte le categorie, '__none' = senza categoria, altrimenti l'id della categoria */
 export const categoriaFiltro = signal('');
-const periodoTotali = signal<'mese' | 'anno'>('mese');
+export const periodoTotali = signal<'mese' | 'anno'>('mese');
 const catName = (id: string | undefined): string | undefined => (id ? (data.value.categories ?? []).find((c) => c.id === id)?.name : undefined);
 const shortDate = (d: string) => `${d.slice(8)}/${d.slice(5, 7)}`;
 /** id della voce una tantum in modifica (null = modulo di aggiunta) */
@@ -501,6 +502,8 @@ export function Mese() {
           <button class={`chip ${periodoTotali.value === 'anno' ? 'active' : ''}`} aria-pressed={periodoTotali.value === 'anno'} onClick={() => (periodoTotali.value = 'anno')}>Anno</button>
         </div>
         <p class="muted">{periodoTotali.value === 'mese' ? monthLabel(viewMonth.value) : `Anno ${year}`}: comprende anche le voci previste, pagate o no.</p>
+        <KindToggle />
+        <CategoryBars totals={totals} nameOf={(id) => catName(id) ?? 'Senza categoria'} />
         <ul class="items">
           {totals.map((t) => (
             <li class="drop cat-row" key={t.categoryId ?? '__none'} data-testid="cat-row">
@@ -519,6 +522,7 @@ export function Mese() {
             <span class="neg">Uscite {formatEuro(grand.expense)}</span>
           </div>
         ) : null}
+        <CategoryTrend data={d} endMonth={viewMonth.value} categories={d.categories ?? []} />
       </details>
 
       <button class="fab" aria-label="Aggiungi una voce" onClick={() => { addOpen.value = true; window.scrollTo?.({ top: 0, behavior: 'smooth' }); }}>+</button>

@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addBalance, data } from '../../src/state/store';
-import { Mese, addOpen, contoSel, filtro, viewMonth } from '../../src/ui/Mese';
+import { Mese, addOpen, contoSel, filtro, periodoTotali, viewMonth } from '../../src/ui/Mese';
+import { graficoTipo } from '../../src/ui/CategoryCharts';
 import { MAIN_ACCOUNT } from '../../src/domain/types';
 import { emptyData } from '../../src/storage/backup';
 import { addDays, todayLocal } from '../../src/domain/days';
@@ -12,6 +13,8 @@ const text = (c: Element) => (c.textContent ?? '').replace(/[  ]/g, ' ');
 beforeEach(() => {
   viewMonth.value = '2026-11';
   contoSel.value = '';
+  periodoTotali.value = 'mese';
+  graficoTipo.value = 'expense';
   filtro.value = 'tutte';
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 10, 20, 12));
@@ -654,5 +657,53 @@ describe('più conti', () => {
     await waitFor(() => expect(data.value.balances.find((b) => b.accountId === 'cash' && b.day === todayLocal())?.value).toBe(8000));
     expect(data.value.balances.find((b) => !b.accountId)?.value).toBe(100000); // il principale non cambia
     expect(tid(container, 'residuo')).toContain('1.080,00');
+  });
+});
+
+describe('grafici per categoria', () => {
+  function conCategorie() {
+    const d = emptyData();
+    d.balances = [{ value: 150000, day: '2026-11-03' }];
+    d.settings.lastBackupAt = new Date().toISOString();
+    d.categories = [{ id: 'c-casa', name: 'Casa' }, { id: 'c-cibo', name: 'Cibo' }, { id: 'c-stip', name: 'Stipendio' }];
+    d.oneOffs = [
+      { id: 'a', name: 'affitto', kind: 'expense', amount: 60000, day: '2026-11-05', paid: false, categoryId: 'c-casa' },
+      { id: 'b', name: 'spesa', kind: 'expense', amount: 20000, day: '2026-11-06', paid: false, categoryId: 'c-cibo' },
+      { id: 'c', name: 'varie', kind: 'expense', amount: 20000, day: '2026-11-07', paid: false },
+      { id: 'd', name: 'stipendio', kind: 'income', amount: 200000, day: '2026-11-27', paid: false, categoryId: 'c-stip' },
+      { id: 'e', name: 'spesa ott', kind: 'expense', amount: 10000, day: '2026-10-06', paid: true, categoryId: 'c-cibo' },
+    ];
+    data.value = d;
+  }
+  it('le barre ordinano le categorie dalla più grande e scrivono importo e quota', () => {
+    conCategorie();
+    const { getAllByTestId } = render(<Mese />);
+    const righe = getAllByTestId('cat-bar').map((r) => text(r));
+    expect(righe).toHaveLength(3);
+    expect(righe[0]).toContain('Casa');
+    expect(righe[0]).toContain('600,00');
+    expect(righe[0]).toContain('60%');
+    expect(righe[2]).toContain('Senza categoria');
+  });
+  it('si passa alle entrate con il pulsante', () => {
+    conCategorie();
+    const { getByText, getAllByTestId } = render(<Mese />);
+    fireEvent.click(getByText('Mostra entrate'));
+    const righe = getAllByTestId('cat-bar');
+    expect(righe).toHaveLength(1);
+    expect(text(righe[0])).toContain('Stipendio');
+    expect(text(righe[0])).toContain('100%');
+  });
+  it('mese per mese: ultimi 12 mesi, si sceglie la categoria e si tocca una colonna', () => {
+    conCategorie();
+    const { getByLabelText, getAllByTestId, getByTestId } = render(<Mese />);
+    expect(getAllByTestId('trend-col')).toHaveLength(12);
+    expect(text(getByTestId('trend-caption'))).toContain('novembre 2026');
+    expect(text(getByTestId('trend-caption'))).toContain('1.000,00'); // tutte le uscite di novembre
+    fireEvent.change(getByLabelText("Categoria dell'andamento"), { target: { value: 'c-cibo' } });
+    expect(text(getByTestId('trend-caption'))).toContain('200,00');
+    fireEvent.click(getAllByTestId('trend-col')[10]); // ottobre
+    expect(text(getByTestId('trend-caption'))).toContain('ottobre 2026');
+    expect(text(getByTestId('trend-caption'))).toContain('100,00');
   });
 });
