@@ -185,3 +185,12 @@ small.note { display: block; color: var(--muted); font-style: italic; overflow-w
 .debit-actions { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .debit-actions .amount { width: 110px; }
 .how li.drop { flex-wrap: wrap; }
+.chart-touch { touch-action: pan-y; cursor: crosshair; }
+.chart-scrub { stroke: var(--muted); stroke-width: 1; }
+.chart-scrub-dot { fill: var(--card); stroke: var(--accent); stroke-width: 2; }
+.chart-scrub-dot.tone-in { stroke: var(--pos); }
+.chart-scrub-dot.tone-out { stroke: var(--neg); }
+.chart-first-line { stroke: var(--neg); stroke-width: 1; stroke-dasharray: 2 3; }
+.chart-first-dot { fill: var(--neg); stroke: var(--card); stroke-width: 2; }
+.chart-first-label { fill: var(--neg); font-size: 10px; font-weight: 600; stroke: var(--card); stroke-width: 3px; paint-order: stroke; }
+.chart-readout { margin: 6px 0 0; font-size: 14px; }
