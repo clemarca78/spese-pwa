@@ -709,3 +709,32 @@ describe('grafici per categoria', () => {
     expect(text(getByTestId('trend-caption'))).toContain('100,00');
   });
 });
+
+describe('Usabile: voci della regola dal riquadro', () => {
+  function gas() {
+    const d = emptyData();
+    d.balances = [{ value: 100000, day: '2026-11-03', at: '2026-11-03T08:00:00.000Z' }];
+    d.settings.lastBackupAt = new Date().toISOString();
+    d.rules = [{ id: 'gas', name: 'Gas', kind: 'expense', amount: 12000, variable: true, rrule: 'FREQ=MONTHLY;BYMONTHDAY=28', start: '2026-11-01', active: true, autoDebit: true }];
+    data.value = d;
+  }
+  it('la bolletta arrivata prima si segna già addebitata con l importo vero e non pesa più su Usabile', () => {
+    gas();
+    const { getByLabelText, getByText, container } = render(<Mese />);
+    expect(tid(container, 'disponibile')).toContain('880,00'); // 1.000 - 120 in arrivo il 28/11
+    fireEvent.input(getByLabelText('Importo nel riepilogo: Gas'), { target: { value: '95,23' } });
+    fireEvent.blur(getByLabelText('Importo nel riepilogo: Gas'));
+    fireEvent.click(getByLabelText('Già addebitata nel riepilogo: Gas'));
+    fireEvent.click(getByText('Non ancora nel saldo'));
+    expect(tid(container, 'residuo')).toContain('904,77'); // 1.000 - 95,23 già addebitati
+    expect(tid(container, 'disponibile')).toContain('904,77'); // niente più da pagare per il gas
+  });
+  it('Non dovuta toglie l occorrenza dai calcoli', () => {
+    gas();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { getByLabelText, container } = render(<Mese />);
+    fireEvent.click(getByLabelText('Non dovuta nel riepilogo: Gas'));
+    expect(tid(container, 'disponibile')).toContain('1.000,00');
+    expect(data.value.overrides.find((o) => o.ruleId === 'gas')?.skipped).toBe(true);
+  });
+});

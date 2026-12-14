@@ -181,3 +181,7 @@ small.note { display: block; color: var(--muted); font-style: italic; overflow-w
 .trend-bar { fill: var(--accent); opacity: .45; }
 .trend-bar.sel { opacity: 1; }
 .cat-trend g { cursor: pointer; }
+
+.debit-actions { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.debit-actions .amount { width: 110px; }
+.how li.drop { flex-wrap: wrap; }

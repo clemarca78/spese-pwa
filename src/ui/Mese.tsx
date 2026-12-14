@@ -61,6 +61,38 @@ function BalanceForm({ label, accountId, ariaLabel = 'Saldo del conto' }: { labe
   );
 }
 
+/** Azioni su una voce di una regola dal riquadro "Come si calcola Usabile": è già arrivata, è stata pagata, o non è dovuta. */
+function DebitActions({ item, today }: { item: Item; today: Day }) {
+  const [choosing, setChoosing] = useState(false);
+  const future = !!item.autoDebit && item.day > today;
+  const skip = () => {
+    if (!window.confirm(`Segnare "${item.name}" del ${item.day.split('-').reverse().join('/')} come non dovuta? Non conterà più nei calcoli.`)) return;
+    void setSkipped(item, true);
+  };
+  return (
+    <div class="debit-actions">
+      {!item.locked ? (
+        <input class="amount" inputMode="decimal" aria-label={`Importo nel riepilogo: ${item.name}`} defaultValue={plain(item.amount)} key={item.key + item.amount}
+          onBlur={(e) => { const c = parseEuro(e.currentTarget.value); if (c !== null && c !== item.amount) void setItemAmount(item, c); }} />
+      ) : null}
+      {choosing ? (
+        <>
+          <button onClick={() => { setChoosing(false); void setEarly(item, true); }}>Già nel mio saldo</button>
+          <button onClick={() => { setChoosing(false); void setEarly(item, false); }}>Non ancora nel saldo</button>
+          <button class="link" onClick={() => setChoosing(false)}>Annulla</button>
+        </>
+      ) : (
+        <>
+          {future
+            ? <button class="link" aria-label={`Già addebitata nel riepilogo: ${item.name}`} onClick={() => setChoosing(true)}>Già addebitata</button>
+            : !item.autoDebit ? <button class="link" aria-label={`Pagata nel riepilogo: ${item.name}`} onClick={() => void setPaid(item, true)}>Pagata</button> : null}
+          <button class="link" aria-label={`Non dovuta nel riepilogo: ${item.name}`} onClick={skip}>Non dovuta</button>
+        </>
+      )}
+    </div>
+  );
+}
+
 function ItemRow({ item, arretrato }: { item: Item; arretrato?: boolean }) {
   const [choosing, setChoosing] = useState(false);
   const early = !!item.autoDebit && !arretrato && item.day > todayLocal();
@@ -425,6 +457,7 @@ export function Mese() {
                       <li class="drop" key={i.key}>
                         <span>{i.day.split('-').reverse().join('/').slice(0, 5)} {i.name}</span>
                         <span class="neg">−{formatEuro(i.amount)}</span>
+                        {i.ruleId ? <DebitActions item={i} today={today} /> : null}
                       </li>
                     ))}
                   </ul>
