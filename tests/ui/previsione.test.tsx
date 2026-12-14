@@ -225,3 +225,15 @@ describe('Cosa conta nella media', () => {
     expect(getByTestId('varie-now').textContent).toMatch(/2 spese registrate/);
   });
 });
+
+describe('Accantonamento e spese varie', () => {
+  it('mostra quante spese varie sta contando', () => {
+    const d = emptyData();
+    d.balances = [{ value: 100000, day: '2026-11-03' }];
+    d.settings.varieEnabled = true;
+    d.settings.varieMonthly = 120000;
+    data.value = d;
+    const { getByTestId } = render(<Previsione />);
+    expect((getByTestId('acc-varie').textContent ?? '').replace(/[  ]/g, ' ')).toContain('1.199,94 € al mese'); // 1.200 € al mese, arrotondati al giorno
+  });
+});

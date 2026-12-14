@@ -46,6 +46,7 @@ function Accantonamento({ d }: { d: AppData }) {
     <section class="card" aria-label="Accantonamento">
       <h3>Accantonamento</h3>
       <p class="muted">Quanto ti avanza davvero ogni mese (entrate meno uscite) e quanto puoi mettere da parte senza scendere sotto il margine, tenendo conto di regole, voci previste{d.settings.varieEnabled ? ' e spese varie stimate' : ''}.</p>
+      {d.settings.varieEnabled ? <p class="muted" data-testid="acc-varie">Spese varie contate: {formatEuro(Math.round((varieInfo(d).perDay * 365) / 12))} al mese. Se l&apos;importo consigliato è 0, di solito sono queste a mangiare tutto l&apos;avanzo: controllale qui sopra, in &quot;Spese varie stimate&quot;.</p> : null}
       {!d.settings.varieEnabled ? <p class="muted">Le spese varie (cibo e altro) non sono incluse: attiva &quot;Spese varie stimate&quot; qui sopra per un calcolo più prudente.</p> : null}
       <label>Margine da tenere sempre sul conto <input aria-label="Margine sul conto" inputMode="decimal" value={margin} placeholder="0" onInput={(e) => saveMargin(e.currentTarget.value)} /></label>
       {plan ? (
