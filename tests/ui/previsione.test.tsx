@@ -27,18 +27,18 @@ describe('Previsione', () => {
     fireEvent.click(getByText('12 mesi'));
     expect(count()).toBe('366');
   });
-  it('il grafico mostra saldo, entrate e uscite e si possono nascondere', () => {
+  it('all apertura il grafico mostra solo il saldo; entrate e uscite cumulate si possono mostrare', () => {
     const { container, getByLabelText } = render(<Previsione />);
     const lines = () => container.querySelectorAll('[data-testid="series-path"]').length;
-    expect(lines()).toBe(3);
+    expect(lines()).toBe(1);
     fireEvent.click(getByLabelText('Mostra uscite'));
     expect(lines()).toBe(2);
     fireEvent.click(getByLabelText('Mostra entrate'));
-    expect(lines()).toBe(1);
+    expect(lines()).toBe(3);
     // ripristina (le preferenze sono condivise tra i test)
     fireEvent.click(getByLabelText('Mostra uscite'));
     fireEvent.click(getByLabelText('Mostra entrate'));
-    expect(lines()).toBe(3);
+    expect(lines()).toBe(1);
   });
   it('l\'interruttore scrive settings.varieEnabled', () => {
     const { getByLabelText } = render(<Previsione />);
@@ -108,10 +108,14 @@ describe('Previsione: valori finali', () => {
       { id: 'b', name: 'rimborso', kind: 'income', amount: 50000, day: '2026-11-10', paid: false },
     ];
     data.value = d;
-    const { container } = render(<Previsione />);
+    const { container, getByLabelText } = render(<Previsione />);
+    fireEvent.click(getByLabelText('Mostra uscite'));
+    fireEvent.click(getByLabelText('Mostra entrate'));
     const vals = Array.from(container.querySelectorAll('.legend-item .legend-val')).map((e) => (e.textContent ?? '').replace(/ /g, ' '));
     expect(vals).toEqual(['1.200,00 €', '500,00 €', '300,00 €']);
     expect(container.querySelectorAll('[data-testid="end-label"]')).toHaveLength(3);
+    fireEvent.click(getByLabelText('Mostra uscite'));
+    fireEvent.click(getByLabelText('Mostra entrate'));
   });
 });
 

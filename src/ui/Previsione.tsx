@@ -14,8 +14,8 @@ import { LineChart } from './LineChart';
 
 const HORIZONS: Array<[string, number]> = [['1 mese', 30], ['3 mesi', 90], ['6 mesi', 180], ['12 mesi', 365]];
 export const horizonDays = signal(90);
-const showIncome = signal(true);
-const showExpense = signal(true);
+const showIncome = signal(false);
+const showExpense = signal(false);
 const fmtDay = (d: string) => d.split('-').reverse().join('/');
 
 function Accantonamento({ d }: { d: AppData }) {
