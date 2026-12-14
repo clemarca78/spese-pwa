@@ -237,3 +237,24 @@ describe('Accantonamento e spese varie', () => {
     expect((getByTestId('acc-varie').textContent ?? '').replace(/[  ]/g, ' ')).toContain('1.199,94 € al mese'); // 1.200 € al mese, arrotondati al giorno
   });
 });
+
+describe('Accantonamento a zero: il perché', () => {
+  it('con avanzo negativo spiega quanto servirebbe risparmiare', () => {
+    const d = emptyData();
+    d.balances = [{ value: 100000, day: '2026-11-03' }];
+    d.settings.varieEnabled = true;
+    d.settings.varieMonthly = 200000;
+    d.rules = [{ id: 'i', name: 'stip', kind: 'income', amount: 150000, variable: false, rrule: 'FREQ=MONTHLY;BYMONTHDAY=5', start: '2026-01-01', active: true }];
+    data.value = d;
+    const { getByTestId } = render(<Previsione />);
+    expect(getByTestId('perche-zero').textContent).toContain('non vuol dire che non puoi');
+  });
+  it('con un buon avanzo non compare', () => {
+    const d = emptyData();
+    d.balances = [{ value: 100000, day: '2026-11-03' }];
+    d.rules = [{ id: 'i', name: 'stip', kind: 'income', amount: 150000, variable: false, rrule: 'FREQ=MONTHLY;BYMONTHDAY=5', start: '2026-01-01', active: true }];
+    data.value = d;
+    const { queryByTestId } = render(<Previsione />);
+    expect(queryByTestId('perche-zero')).toBeNull();
+  });
+});

@@ -52,6 +52,15 @@ function Accantonamento({ d }: { d: AppData }) {
       {plan ? (
         <div data-testid="max-monthly">
           <p data-testid="suggested">{g ? 'Per avvicinarti a ' + formatEuro(g.amount) + ' ti consiglio di mettere da parte circa' : 'Ti consiglio di mettere da parte circa'} <strong>{formatEuro(plan.suggestedMonthly)}</strong> al mese ({formatEuro(plan.suggestedTotal)} in totale{g ? ', il ' + Math.round((plan.suggestedTotal / g.amount) * 100) + '% dell’obiettivo' : ''}). Non è obbligatorio raggiungere l&apos;obiettivo: più avvicini, meglio è.</p>
+          {plan.suggestedMonthly === 0 ? (
+            <p class="banner" data-testid="perche-zero">
+              {plan.monthRows.every((r) => !r.included)
+                ? 'Hai tolto la spunta da tutti i mesi: scegline almeno uno da cui accantonare.'
+                : plan.avgSurplus <= 0
+                  ? `Zero non vuol dire che non puoi: con le voci e le spese varie che l'app conta oggi, in media non ti avanza niente (${formatEuro(plan.avgSurplus)} al mese). Per mettere da parte qualcosa devi spendere almeno ${formatEuro(Math.abs(plan.avgSurplus))} in meno al mese, oppure controlla se le spese varie sono troppo alte.`
+                  : `Zero non vuol dire che non avanzi nulla (in media ${formatEuro(plan.avgSurplus)} al mese): il saldo previsto scende troppo${d.settings.savingsMargin ? ' sotto il margine' : ''} in qualche giorno e l'app non ti fa accantonare prima di quel punto. Guarda il minimo sul grafico qui sopra.`}
+            </p>
+          ) : null}
           <p>Mese per mese ti avanza questo (entrate meno uscite previste). Togli la spunta ai mesi da cui non vuoi accantonare: l&apos;accantonato cresce solo con l&apos;avanzo dei mesi scelti.</p>
           <ul class="items">
             {plan.monthRows.map((r) => (
