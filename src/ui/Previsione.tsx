@@ -1,7 +1,7 @@
 import { signal } from '@preact/signals';
 import { useState } from 'preact/hooks';
 import { latestBalance } from '../domain/calc';
-import { REGISTRATE_WINDOW, varieInfo } from '../domain/varie';
+import { NO_CATEGORY, REGISTRATE_WINDOW, registeredBreakdown, varieExcludedCategories, varieInfo } from '../domain/varie';
 import { savingsPlan } from '../domain/savings';
 import { parseEuro } from '../domain/money';
 import { hasMultipleAccounts, planData } from '../domain/accounts';
@@ -112,6 +112,7 @@ export function Previsione() {
     );
   }
   const vi = varieInfo(d);
+  const catLabel = (id: string) => (id === NO_CATEGORY ? 'Senza categoria' : (d.categories ?? []).find((c) => c.id === id)?.name ?? 'Categoria');
   const marks = chartMarkers(d, horizonDays.value);
   const points = forecast(d, horizonDays.value);
   const below = firstBelow(points, 0);
@@ -182,6 +183,29 @@ export function Previsione() {
                   if (c === null || (c !== undefined && c <= 0)) return;
                   void mutate((x) => ({ ...x, settings: { ...x.settings, varieMaxItem: c } }));
                 }} /></label>
+            ) : null}
+            {d.settings.varieSource === 'registrate' && d.settings.varieMonthly === undefined ? (
+              <details class="varie-breakdown" data-testid="varie-breakdown">
+                <summary>Cosa conta nella media</summary>
+                <p class="muted">Quello che hai registrato negli ultimi {REGISTRATE_WINDOW} giorni, per categoria, riportato a un mese. Togli la spunta alle categorie già coperte dalle regole (bollette, rate): altrimenti verrebbero contate due volte.</p>
+                <ul class="items">
+                  {registeredBreakdown(d).map((r) => (
+                    <li class="drop" key={r.categoryId} data-testid="varie-cat">
+                      <label class="check">
+                        <input type="checkbox" aria-label={`Conta nella media: ${catLabel(r.categoryId)}`} checked={!r.excluded}
+                          onChange={(e) => {
+                            const now = new Set(varieExcludedCategories(d));
+                            if (e.currentTarget.checked) now.delete(r.categoryId); else now.add(r.categoryId);
+                            void mutate((x) => ({ ...x, settings: { ...x.settings, varieExcluded: [...now] } }));
+                          }} />
+                        {' '}{catLabel(r.categoryId)}{r.hasRules ? <small class="muted"> · ha già regole</small> : null}
+                      </label>
+                      <span>{formatEuro(r.monthly)}/mese</span>
+                    </li>
+                  ))}
+                  {registeredBreakdown(d).length === 0 ? <li class="empty">Nessuna spesa registrata nel periodo.</li> : null}
+                </ul>
+              </details>
             ) : null}
             <label>Spese varie al mese (cibo, benzina, contanti) <input aria-label="Spese varie al mese" inputMode="decimal" placeholder="stima automatica"
               defaultValue={d.settings.varieMonthly === undefined ? '' : String(d.settings.varieMonthly / 100).replace('.', ',')}

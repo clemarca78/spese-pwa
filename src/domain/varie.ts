@@ -15,16 +15,61 @@ export interface VarieInfo {
   count?: number;
 }
 
-/** Media giornaliera delle uscite registrate come voci singole (già pagate) negli ultimi giorni. */
-function fromRegistered(data: AppData, today: Day): VarieInfo | null {
+export const NO_CATEGORY = '__none';
+
+/** Categorie escluse dalla media: quelle scelte dall'utente, altrimenti quelle che hanno già regole di uscita (rischio di contarle due volte). */
+export function varieExcludedCategories(data: AppData): string[] {
+  if (data.settings.varieExcluded) return data.settings.varieExcluded;
+  return [...new Set(data.rules.filter((r) => r.active && r.kind === 'expense' && r.categoryId).map((r) => r.categoryId as string))];
+}
+
+function registeredWindow(data: AppData, today: Day) {
   const from = addDays(today, -(REGISTRATE_WINDOW - 1));
   const max = data.settings.varieMaxItem;
   const list = data.oneOffs.filter((o) => o.kind === 'expense' && o.paid && o.day >= from && o.day <= today && (max === undefined || o.amount <= max));
   if (list.length === 0) return null;
   const first = list.reduce((m, o) => (o.day < m ? o.day : m), list[0].day);
-  const days = Math.max(REGISTRATE_MIN_DAYS, diffDays(first, today) + 1);
-  const total = list.reduce((s, o) => s + o.amount, 0);
-  return { perDay: Math.round(total / days), source: 'registrate', days, count: list.length };
+  return { list, days: Math.max(REGISTRATE_MIN_DAYS, diffDays(first, today) + 1) };
+}
+
+export interface RegisteredCategory {
+  /** NO_CATEGORY = senza categoria */
+  categoryId: string;
+  /** Media al mese (centesimi) di quello che hai registrato in questa categoria. */
+  monthly: Cents;
+  count: number;
+  excluded: boolean;
+  /** La categoria ha regole di uscita: spesso è già coperta dalle regole. */
+  hasRules: boolean;
+}
+
+/** Cosa compone la media delle spese registrate, categoria per categoria (la più grande per prima). */
+export function registeredBreakdown(data: AppData, today: Day = todayLocal()): RegisteredCategory[] {
+  const w = registeredWindow(data, today);
+  if (!w) return [];
+  const excluded = new Set(varieExcludedCategories(data));
+  const ruled = new Set(data.rules.filter((r) => r.active && r.kind === 'expense' && r.categoryId).map((r) => r.categoryId as string));
+  const map = new Map<string, { total: Cents; count: number }>();
+  for (const o of w.list) {
+    const k = o.categoryId ?? NO_CATEGORY;
+    const t = map.get(k) ?? { total: 0, count: 0 };
+    t.total += o.amount;
+    t.count += 1;
+    map.set(k, t);
+  }
+  return [...map]
+    .map(([categoryId, t]) => ({ categoryId, monthly: Math.round((t.total / w.days) * (365 / 12)), count: t.count, excluded: excluded.has(categoryId), hasRules: ruled.has(categoryId) }))
+    .sort((a, b) => b.monthly - a.monthly);
+}
+
+/** Media giornaliera delle uscite registrate come voci singole (già pagate) negli ultimi giorni, senza le categorie escluse. */
+function fromRegistered(data: AppData, today: Day): VarieInfo | null {
+  const w = registeredWindow(data, today);
+  if (!w) return null;
+  const excluded = new Set(varieExcludedCategories(data));
+  const counted = w.list.filter((o) => !excluded.has(o.categoryId ?? NO_CATEGORY));
+  const total = counted.reduce((s, o) => s + o.amount, 0);
+  return { perDay: Math.round(total / w.days), source: 'registrate', days: w.days, count: counted.length };
 }
 
 /** Spese non tracciate (centesimi al giorno) e da dove viene la stima. */

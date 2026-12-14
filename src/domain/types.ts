@@ -113,6 +113,8 @@ export interface Settings {
   varieSource?: 'saldi' | 'registrate';
   /** Con la fonte "registrate": le singole spese sopra questa cifra non contano (es. il dentista). */
   varieMaxItem?: Cents;
+  /** Con la fonte "registrate": categorie ('__none' = senza categoria) da non contare. Assente = quelle che hanno già regole di uscita. */
+  varieExcluded?: string[];
   backupReminderDays: number;
   lastBackupAt?: string;
   /** Giorno del mese in cui arriva lo stipendio (1-28, default 10). */

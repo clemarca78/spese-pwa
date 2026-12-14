@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estimateDailyVarie, varieInfo, varieSkipThrough } from '../../src/domain/varie';
+import { estimateDailyVarie, registeredBreakdown, varieExcludedCategories, varieInfo, varieSkipThrough } from '../../src/domain/varie';
 import { emptyTestData } from './fixtures';
 
 describe('estimateDailyVarie', () => {
@@ -89,5 +89,43 @@ describe('spese varie dalle spese registrate', () => {
     expect(varieSkipThrough(d, TODAY)).toBe(TODAY);
     d.settings.varieSource = 'saldi';
     expect(varieSkipThrough(d, TODAY)).toBe('');
+  });
+});
+
+describe('spese varie dalle registrate: categorie', () => {
+  const TODAY = '2026-11-30';
+  function conCategorie() {
+    const d = emptyTestData();
+    d.settings.varieSource = 'registrate';
+    d.balances = [{ value: 100000, day: '2026-09-01' }];
+    d.rules = [{ id: 'g', name: 'Gas', kind: 'expense', amount: 5000, variable: false, rrule: 'FREQ=MONTHLY;BYMONTHDAY=2', start: '2026-01-01', active: true, categoryId: 'c-bollette' }];
+    d.oneOffs = [
+      { id: 'a', name: 'Esselunga', kind: 'expense', amount: 30000, day: '2026-09-02', paid: true, categoryId: 'c-cibo' },
+      { id: 'b', name: 'Enel', kind: 'expense', amount: 30000, day: '2026-10-10', paid: true, categoryId: 'c-bollette' },
+      { id: 'c', name: 'varie', kind: 'expense', amount: 30000, day: '2026-11-20', paid: true },
+    ];
+    return d;
+  }
+  it('di base esclude le categorie che hanno già una regola di uscita', () => {
+    const d = conCategorie();
+    expect(varieExcludedCategories(d)).toEqual(['c-bollette']);
+    const info = varieInfo(d, TODAY);
+    expect(info.count).toBe(2);
+    expect(info.perDay).toBe(667); // 600 € in 90 giorni
+  });
+  it('la scelta dell utente sostituisce quella automatica', () => {
+    const d = conCategorie();
+    d.settings.varieExcluded = [];
+    expect(varieInfo(d, TODAY).count).toBe(3);
+    d.settings.varieExcluded = ['__none', 'c-cibo'];
+    expect(varieInfo(d, TODAY).count).toBe(1);
+  });
+  it('il dettaglio dice quanto pesa ogni categoria al mese e quale è già coperta da regole', () => {
+    const rows = registeredBreakdown(conCategorie(), TODAY);
+    expect(rows).toHaveLength(3);
+    const boll = rows.find((r) => r.categoryId === 'c-bollette')!;
+    expect(boll).toMatchObject({ excluded: true, hasRules: true, count: 1, monthly: 10139 }); // 300 € in 90 giorni, riportati a un mese
+    expect(rows.find((r) => r.categoryId === 'c-cibo')).toMatchObject({ excluded: false, hasRules: false });
+    expect(rows.find((r) => r.categoryId === '__none')).toBeDefined();
   });
 });

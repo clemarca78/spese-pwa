@@ -240,6 +240,7 @@ export function parseImport(text: string): AppData {
   if (st.varieMonthly !== undefined) int(st.varieMonthly, 'impostazioni');
   if (st.varieSource !== undefined && st.varieSource !== 'saldi' && st.varieSource !== 'registrate') fail('impostazioni: fonte delle spese varie non valida');
   if (st.varieMaxItem !== undefined) int(st.varieMaxItem, 'impostazioni');
+  if (st.varieExcluded !== undefined && !(Array.isArray(st.varieExcluded) && st.varieExcluded.every((c) => typeof c === 'string'))) fail('impostazioni: categorie escluse non valide');
   if (st.savingsMargin !== undefined) int(st.savingsMargin, 'impostazioni');
   if (st.savingsSkipMonths !== undefined && !(Array.isArray(st.savingsSkipMonths) && st.savingsSkipMonths.every((m) => typeof m === 'string' && /^\d{4}-\d{2}$/.test(m)))) fail('impostazioni: mesi non validi');
   if (typeof o.updatedAt !== 'string') fail('updatedAt mancante');

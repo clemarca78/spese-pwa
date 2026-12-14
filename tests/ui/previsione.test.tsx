@@ -198,3 +198,30 @@ describe('Fonte delle spese varie', () => {
     expect(getByTestId('varie-now').textContent).not.toMatch(/registrate/); // la spesa da 300 € supera il limite: ricade sui saldi
   });
 });
+
+describe('Cosa conta nella media', () => {
+  it('si vede il peso di ogni categoria e si escludono quelle già coperte dalle regole', () => {
+    const d = emptyData();
+    const day = new Date().toISOString().slice(0, 10);
+    d.settings.varieEnabled = true;
+    d.settings.varieSource = 'registrate';
+    d.categories = [{ id: 'c-cibo', name: 'Cibo' }, { id: 'c-bollette', name: 'Bollette' }];
+    d.balances = [{ value: 100000, day }];
+    d.rules = [{ id: 'g', name: 'Gas', kind: 'expense', amount: 5000, variable: false, rrule: 'FREQ=MONTHLY;BYMONTHDAY=2', start: '2026-01-01', active: true, categoryId: 'c-bollette' }];
+    d.oneOffs = [
+      { id: 'a', name: 'spesa', kind: 'expense', amount: 14000, day, paid: true, categoryId: 'c-cibo' },
+      { id: 'b', name: 'enel', kind: 'expense', amount: 14000, day, paid: true, categoryId: 'c-bollette' },
+    ];
+    data.value = d;
+    const { getAllByTestId, getByLabelText, getByTestId } = render(<Previsione />);
+    const righe = getAllByTestId('varie-cat').map((r) => r.textContent ?? '');
+    expect(righe).toHaveLength(2);
+    expect(righe.some((r) => r.includes('Bollette') && r.includes('ha già regole'))).toBe(true);
+    expect((getByLabelText('Conta nella media: Bollette') as HTMLInputElement).checked).toBe(false);
+    expect((getByLabelText('Conta nella media: Cibo') as HTMLInputElement).checked).toBe(true);
+    expect(getByTestId('varie-now').textContent).toMatch(/1 spese registrate/);
+    fireEvent.click(getByLabelText('Conta nella media: Bollette'));
+    expect(data.value.settings.varieExcluded).toEqual([]);
+    expect(getByTestId('varie-now').textContent).toMatch(/2 spese registrate/);
+  });
+});
