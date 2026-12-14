@@ -2,6 +2,7 @@ import { latestBalance, paidAfterBalance } from './calc';
 import { addDays } from './days';
 import { buildItems } from './items';
 import type { AppData, Cents, Day, ForecastPoint, Item } from './types';
+import { formatEuro } from './money';
 import { estimateDailyVarie, varieSkipThrough } from './varie';
 
 export interface PlannedItem {
@@ -128,4 +129,51 @@ export function biggestDrops(points: ForecastPoint[], n: number): { day: Day; de
     if (delta < 0) drops.push({ day: points[i].day, delta });
   }
   return drops.sort((a, b) => a.delta - b.delta).slice(0, n);
+}
+
+export interface ChartMarker {
+  day: Day;
+  /** Testo breve sul grafico, es. "Rata auto −900". */
+  label: string;
+  tone: 'in' | 'out';
+}
+
+const shortEuro = (c: Cents) => formatEuro(Math.round(c / 100) * 100).replace(/,00/, '').replace(/\s?€/, '');
+
+/**
+ * Per il grafico: i giorni con gli eventi più grandi (le entrate maggiori e i cali maggiori, in ordine di importanza)
+ * e, per ogni giorno, l'elenco delle voci da mostrare quando si tocca quel giorno.
+ */
+export function chartMarkers(data: AppData, horizonDays: number, maxIncome = 2, maxExpense = 3): { markers: ChartMarker[]; notes: Record<Day, string> } {
+  const perDay = new Map<Day, { income: PlannedItem[]; expense: PlannedItem[] }>();
+  for (const p of plannedItems(data, horizonDays)) {
+    let d = perDay.get(p.day);
+    if (!d) perDay.set(p.day, (d = { income: [], expense: [] }));
+    (p.item.kind === 'income' ? d.income : d.expense).push(p);
+  }
+  const notes: Record<Day, string> = {};
+  const incomes: Array<{ day: Day; total: Cents; top: PlannedItem; extra: number }> = [];
+  const expenses: Array<{ day: Day; total: Cents; top: PlannedItem; extra: number }> = [];
+  for (const [day, d] of perDay) {
+    const all = [...d.expense, ...d.income].sort((a, b) => b.item.amount - a.item.amount);
+    notes[day] = all.map((p) => `${p.item.name} ${p.item.kind === 'income' ? '+' : '−'}${formatEuro(p.item.amount)}`).join(' · ');
+    const pick = (list: PlannedItem[]) => ({ day, total: list.reduce((s, p) => s + p.item.amount, 0), top: [...list].sort((a, b) => b.item.amount - a.item.amount)[0], extra: list.length - 1 });
+    if (d.income.length) incomes.push(pick(d.income));
+    if (d.expense.length) expenses.push(pick(d.expense));
+  }
+  const cut = (s: string) => (s.length > 16 ? `${s.slice(0, 15)}…` : s);
+  const make = (e: { day: Day; total: Cents; top: PlannedItem; extra: number }, tone: 'in' | 'out'): ChartMarker => ({
+    day: e.day,
+    tone,
+    label: `${cut(e.top.item.name)}${e.extra > 0 ? ` +${e.extra}` : ''} ${tone === 'in' ? '+' : '−'}${shortEuro(e.total)}`,
+  });
+  const topIn = incomes.sort((a, b) => b.total - a.total).slice(0, maxIncome).map((e) => make(e, 'in'));
+  const topOut = expenses.sort((a, b) => b.total - a.total).slice(0, maxExpense).map((e) => make(e, 'out'));
+  // in ordine di importo, alternando entrate e uscite così nessuno dei due tipi sparisce se lo spazio è poco
+  const markers: ChartMarker[] = [];
+  for (let i = 0; i < Math.max(topIn.length, topOut.length); i++) {
+    if (topOut[i]) markers.push(topOut[i]);
+    if (topIn[i]) markers.push(topIn[i]);
+  }
+  return { markers, notes };
 }

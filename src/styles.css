@@ -194,3 +194,13 @@ small.note { display: block; color: var(--muted); font-style: italic; overflow-w
 .chart-first-dot { fill: var(--neg); stroke: var(--card); stroke-width: 2; }
 .chart-first-label { fill: var(--neg); font-size: 10px; font-weight: 600; stroke: var(--card); stroke-width: 3px; paint-order: stroke; }
 .chart-readout { margin: 6px 0 0; font-size: 14px; }
+.chart-margin { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 6 3; }
+.chart-margin-label { fill: var(--muted); font-size: 9px; }
+.chart-min-label, .chart-mk-label { font-size: 9.5px; font-weight: 600; fill: var(--text); stroke: var(--card); stroke-width: 3px; paint-order: stroke; }
+.chart-min-dot { fill: var(--card); stroke: var(--text); stroke-width: 2; }
+.chart-mk-dot { stroke: var(--card); stroke-width: 2; }
+.chart-mk-dot.tone-in { fill: var(--pos); }
+.chart-mk-dot.tone-out { fill: var(--neg); }
+.chart-mk-label.tone-in { fill: var(--pos); }
+.chart-mk-label.tone-out { fill: var(--neg); }
+.chart-notes { color: var(--muted); font-size: 13px; }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { biggestDrops, cumulativeFlows, firstBelow, forecast, monthlyFlows } from '../../src/domain/forecast';
+import { biggestDrops, chartMarkers, cumulativeFlows, firstBelow, forecast, monthlyFlows } from '../../src/domain/forecast';
 import type { OneOff } from '../../src/domain/types';
 import { emptyTestData } from './fixtures';
 
@@ -140,5 +140,33 @@ describe('cumulativeFlows', () => {
   });
   it('senza saldo è vuoto', () => {
     expect(cumulativeFlows(emptyTestData(), 10)).toEqual({ income: [], expense: [] });
+  });
+});
+
+describe('chartMarkers', () => {
+  function base() {
+    const d = emptyTestData();
+    d.balances = [{ value: 100000, day: '2026-11-01' }];
+    d.oneOffs = [
+      { id: 'a', name: 'Rata auto', kind: 'expense', amount: 90000, day: '2026-11-10', paid: false },
+      { id: 'b', name: 'Gas', kind: 'expense', amount: 9500, day: '2026-11-10', paid: false },
+      { id: 'c', name: 'Cena', kind: 'expense', amount: 3000, day: '2026-11-15', paid: false },
+      { id: 'd', name: 'Stipendio', kind: 'income', amount: 210000, day: '2026-11-27', paid: false },
+    ];
+    return d;
+  }
+  it('segna le uscite e le entrate più grandi, accorpando le voci dello stesso giorno', () => {
+    const { markers } = chartMarkers(base(), 60);
+    expect(markers.map((m) => [m.day, m.tone])).toEqual([['2026-11-10', 'out'], ['2026-11-27', 'in'], ['2026-11-15', 'out']]);
+    expect(markers[0].label).toBe('Rata auto +1 −995');
+    expect(markers[1].label).toBe('Stipendio +2.100');
+  });
+  it('per ogni giorno elenca le voci, la più grande per prima', () => {
+    const { notes } = chartMarkers(base(), 60);
+    expect(notes['2026-11-10'].replace(/[  ]/g, ' ')).toBe('Rata auto −900,00 € · Gas −95,00 €');
+  });
+  it('rispetta i limiti per entrate e uscite', () => {
+    const { markers } = chartMarkers(base(), 60, 0, 1);
+    expect(markers).toHaveLength(1);
   });
 });

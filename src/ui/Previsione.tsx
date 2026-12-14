@@ -7,7 +7,7 @@ import { parseEuro } from '../domain/money';
 import { hasMultipleAccounts, planData } from '../domain/accounts';
 import { monthLabel, todayLocal } from '../domain/days';
 import type { AppData } from '../domain/types';
-import { biggestDrops, cumulativeFlows, firstBelow, forecast, monthlyFlows } from '../domain/forecast';
+import { biggestDrops, chartMarkers, cumulativeFlows, firstBelow, forecast, monthlyFlows } from '../domain/forecast';
 import { formatEuro } from '../domain/money';
 import { data, mutate } from '../state/store';
 import { LineChart } from './LineChart';
@@ -112,6 +112,7 @@ export function Previsione() {
     );
   }
   const vi = varieInfo(d);
+  const marks = chartMarkers(d, horizonDays.value);
   const points = forecast(d, horizonDays.value);
   const below = firstBelow(points, 0);
   const drops = biggestDrops(points, 3);
@@ -133,6 +134,9 @@ export function Previsione() {
       </div>
       <section class="card">
         <LineChart
+          markers={marks.markers}
+          notes={marks.notes}
+          marginLine={d.settings.savingsMargin}
           series={[
             { label: 'Saldo previsto', points },
             ...(showIncome.value ? [{ label: 'Entrate cumulate', points: cum.income, tone: 'in' as const }] : []),

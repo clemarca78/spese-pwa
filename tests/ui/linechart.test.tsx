@@ -77,3 +77,39 @@ describe('LineChart: data sotto soglia e scorrimento', () => {
     expect(getByTestId('chart-readout').querySelector('.neg')).not.toBeNull();
   });
 });
+
+describe('LineChart: minimo, eventi, margine e voci del giorno', () => {
+  const series = [{ label: 'Saldo previsto', points: pts([100000, 80000, 20000, 50000, 90000]) }];
+  it('segna il punto più basso con importo e data', () => {
+    const { container } = render(<LineChart series={series} />);
+    expect(container.querySelector('[data-testid="min-marker"]')?.textContent?.replace(/[  ]/g, ' ')).toContain('minimo 200 € · 03/11');
+  });
+  it('non segna il minimo se il saldo non scende mai dopo il primo giorno', () => {
+    const { container } = render(<LineChart series={[{ label: 'Saldo', points: pts([100, 200, 300]) }]} />);
+    expect(container.querySelector('[data-testid="min-marker"]')).toBeNull();
+  });
+  it('etichetta gli eventi e salta quelli che si sovrappongono', () => {
+    const { container } = render(
+      <LineChart series={series} markers={[
+        { day: '2026-11-04', label: 'Stipendio +2.100', tone: 'in' },
+        { day: '2026-11-04', label: 'Altro stesso punto', tone: 'in' },
+        { day: '2026-11-05', label: 'Fine mese −500', tone: 'out' },
+      ]} />,
+    );
+    const labels = Array.from(container.querySelectorAll('[data-testid="event-marker"]')).map((g) => g.textContent);
+    expect(labels).toContain('Stipendio +2.100');
+    expect(labels).not.toContain('Altro stesso punto');
+  });
+  it('disegna la linea del margine solo se c è', () => {
+    const con = render(<LineChart series={series} marginLine={50000} />);
+    expect(con.container.querySelector('[data-testid="margin-line"]')?.textContent?.replace(/[  ]/g, ' ')).toContain('margine 500 €');
+    cleanup();
+    const senza = render(<LineChart series={series} />);
+    expect(senza.container.querySelector('[data-testid="margin-line"]')).toBeNull();
+  });
+  it('toccando un giorno compaiono le sue voci', () => {
+    const { container, getByTestId } = render(<LineChart series={series} notes={{ '2026-11-05': 'Rata auto −900,00 €' }} />);
+    fireEvent.pointerDown(container.querySelector('svg') as SVGSVGElement, { clientX: 332 }); // ultimo giorno: 05/11
+    expect(getByTestId('chart-notes').textContent).toContain('Rata auto');
+  });
+});

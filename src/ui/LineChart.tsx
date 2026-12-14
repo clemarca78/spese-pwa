@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import type { ChartMarker } from '../domain/forecast';
 import { formatEuro } from '../domain/money';
 import type { Cents, ForecastPoint } from '../domain/types';
 
@@ -12,17 +13,27 @@ export interface Series {
 
 const W = 340;
 const H = 200;
-const PAD = { l: 8, r: 8, t: 12, b: 24 };
+const PAD = { l: 8, r: 8, t: 20, b: 24 };
 const fmtDay = (d: string) => d.split('-').reverse().join('/');
 const compact = (c: Cents) => formatEuro(Math.round(c / 100) * 100).replace(/,00/, '');
 
 /** Grafico a linee in SVG, senza librerie. La parte sotto `threshold` è colorata in rosso. */
-export function LineChart({ series, threshold = 0 }: { series: Series[]; threshold?: Cents }) {
+export function LineChart({ series, threshold = 0, markers = [], notes = {}, marginLine }: {
+  series: Series[];
+  threshold?: Cents;
+  /** Eventi da etichettare sulla prima serie (i più importanti per primi). */
+  markers?: ChartMarker[];
+  /** Per ogni giorno, le voci da mostrare quando lo si tocca. */
+  notes?: Record<string, string>;
+  /** Margine da tenere sul conto: linea tratteggiata. */
+  marginLine?: Cents;
+}) {
   const [sel, setSel] = useState<number | null>(null);
   const all = series.flatMap((s) => s.points.map((p) => p.balance));
   const n = Math.max(0, ...series.map((s) => s.points.length));
+  const showMargin = marginLine !== undefined && marginLine > 0;
   const lo = Math.min(threshold, ...all);
-  const hi = Math.max(threshold, ...all);
+  const hi = Math.max(threshold, showMargin ? (marginLine as number) : threshold, ...all);
   const span = hi - lo || 1;
   const x = (i: number) => PAD.l + (n <= 1 ? (W - PAD.l - PAD.r) / 2 : (i / (n - 1)) * (W - PAD.l - PAD.r));
   const y = (v: Cents) => PAD.t + (1 - (v - lo) / span) * (H - PAD.t - PAD.b);
@@ -44,6 +55,36 @@ export function LineChart({ series, threshold = 0 }: { series: Series[]; thresho
   // primo giorno sotto la soglia (sulla prima serie, il saldo)
   const firstIdx = series[0]?.points.findIndex((p) => p.balance < threshold) ?? -1;
   const firstPt = firstIdx >= 0 ? series[0].points[firstIdx] : undefined;
+  // etichette sul saldo: prima il punto più basso, poi gli eventi; si salta quella che si sovrappone a una già messa
+  type Placed = { key: string; x: number; y: number; text: string; cls: string; dotX: number; dotY: number; dotCls: string };
+  const base = series[0]?.points ?? [];
+  const boxes: Array<[number, number, number, number]> = [];
+  const FONT_W = 5.4;
+  if (firstPt) boxes.push([firstIdx >= 0 ? x(firstIdx) - (x(firstIdx) > W * 0.6 ? 80 : 0) : 0, PAD.t - 12, 80, 12]);
+  boxes.push([W - 60, 0, 60, H]); // valori finali a destra
+  const placeLabel = (key: string, idx: number, text: string, cls: string, dotCls: string, above: boolean): Placed | null => {
+    const w = text.length * FONT_W;
+    const cx = Math.max(PAD.l + w / 2, Math.min(W - 62 - w / 2, x(idx)));
+    const ly = Math.max(PAD.t + 8, Math.min(H - PAD.b - 3, y(base[idx].balance) + (above ? -8 : 14)));
+    const box: [number, number, number, number] = [cx - w / 2, ly - 10, w, 12];
+    if (boxes.some(([bx, by, bw, bh]) => box[0] < bx + bw && box[0] + box[2] > bx && box[1] < by + bh && box[1] + box[3] > by)) return null;
+    boxes.push(box);
+    return { key, x: cx, y: ly, text, cls, dotX: x(idx), dotY: y(base[idx].balance), dotCls };
+  };
+  const placed: Placed[] = [];
+  let minIdx = 0;
+  base.forEach((pt, i) => { if (pt.balance < base[minIdx].balance) minIdx = i; });
+  if (base.length > 2 && minIdx > 0) {
+    const m = placeLabel('min', minIdx, `minimo ${compact(base[minIdx].balance)} · ${fmtDay(base[minIdx].day).slice(0, 5)}`, 'chart-min-label', 'chart-min-dot', false);
+    if (m) placed.push(m);
+  }
+  const dayIdx = new Map(base.map((pt, i) => [pt.day, i]));
+  for (const mk of markers) {
+    const i = dayIdx.get(mk.day);
+    if (i === undefined || i === 0) continue;
+    const l = placeLabel(`${mk.day}-${mk.tone}`, i, mk.label, `chart-mk-label tone-${mk.tone}`, `chart-mk-dot tone-${mk.tone}`, mk.tone === 'in' || (i === minIdx && placed.some((q) => q.key === 'min')));
+    if (l) placed.push(l);
+  }
   const pick = (e: PointerEvent) => {
     if (n < 1) return;
     const rect = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
@@ -80,6 +121,18 @@ export function LineChart({ series, threshold = 0 }: { series: Series[]; thresho
         <text key={e.i} data-testid="end-label" x={W - PAD.r} y={e.y} text-anchor="end"
           class={`chart-end s${e.i}${e.tone ? ` tone-${e.tone}` : ''}`}>{compact(e.value)}</text>
       ))}
+      {showMargin ? (
+        <g data-testid="margin-line">
+          <line x1={PAD.l} x2={W - PAD.r} y1={y(marginLine as number)} y2={y(marginLine as number)} class="chart-margin" />
+          <text x={PAD.l + 2} y={y(marginLine as number) - 3} class="chart-margin-label">margine {compact(marginLine as number)}</text>
+        </g>
+      ) : null}
+      {placed.map((l) => (
+        <g key={l.key} data-testid={l.key === 'min' ? 'min-marker' : 'event-marker'}>
+          <circle cx={l.dotX} cy={l.dotY} r="3.5" class={l.dotCls} />
+          <text x={l.x} y={l.y} text-anchor="middle" class={l.cls}>{l.text}</text>
+        </g>
+      ))}
       {firstPt ? (
         <g data-testid="first-below">
           <line x1={x(firstIdx)} x2={x(firstIdx)} y1={PAD.t} y2={H - PAD.b} class="chart-first-line" />
@@ -98,6 +151,7 @@ export function LineChart({ series, threshold = 0 }: { series: Series[]; thresho
       <p class="chart-readout" data-testid="chart-readout" aria-live="polite">
         <strong>{fmtDay(curDay)}</strong>
         {series.map((s) => (s.points[cur as number] ? <span key={s.label}> · {s.label}: <span class={s.points[cur as number].balance < threshold ? 'neg' : ''}>{formatEuro(s.points[cur as number].balance)}</span></span> : null))}
+        {notes[curDay] ? <span class="chart-notes" data-testid="chart-notes"><br />{notes[curDay]}</span> : null}
       </p>
     ) : (
       <p class="chart-readout muted" data-testid="chart-hint">
