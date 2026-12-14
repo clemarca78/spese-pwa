@@ -1,12 +1,41 @@
-import { addDays, diffDays } from './days';
+import { addDays, diffDays, todayLocal } from './days';
 import { buildItems } from './items';
-import type { AppData, Cents } from './types';
+import type { AppData, Cents, Day } from './types';
 
-/** Spese non tracciate (centesimi al giorno): l'importo mensile scelto a mano, altrimenti dalle ultime 4 coppie di saldi (con meno di 2 saldi vale il valore predefinito, 0). */
-export function estimateDailyVarie(data: AppData): Cents {
-  if (data.settings.varieMonthly !== undefined) return Math.round((data.settings.varieMonthly * 12) / 365);
+/** Quanti giorni indietro si guardano le spese registrate. */
+export const REGISTRATE_WINDOW = 90;
+/** Con meno giorni di storia la media non è affidabile: si divide comunque per almeno questi giorni. */
+const REGISTRATE_MIN_DAYS = 14;
+
+export interface VarieInfo {
+  perDay: Cents;
+  source: 'manuale' | 'registrate' | 'saldi' | 'predefinito';
+  /** Con "registrate": giorni coperti dalla media e numero di spese contate. */
+  days?: number;
+  count?: number;
+}
+
+/** Media giornaliera delle uscite registrate come voci singole (già pagate) negli ultimi giorni. */
+function fromRegistered(data: AppData, today: Day): VarieInfo | null {
+  const from = addDays(today, -(REGISTRATE_WINDOW - 1));
+  const max = data.settings.varieMaxItem;
+  const list = data.oneOffs.filter((o) => o.kind === 'expense' && o.paid && o.day >= from && o.day <= today && (max === undefined || o.amount <= max));
+  if (list.length === 0) return null;
+  const first = list.reduce((m, o) => (o.day < m ? o.day : m), list[0].day);
+  const days = Math.max(REGISTRATE_MIN_DAYS, diffDays(first, today) + 1);
+  const total = list.reduce((s, o) => s + o.amount, 0);
+  return { perDay: Math.round(total / days), source: 'registrate', days, count: list.length };
+}
+
+/** Spese non tracciate (centesimi al giorno) e da dove viene la stima. */
+export function varieInfo(data: AppData, today: Day = todayLocal()): VarieInfo {
+  if (data.settings.varieMonthly !== undefined) return { perDay: Math.round((data.settings.varieMonthly * 12) / 365), source: 'manuale' };
+  if (data.settings.varieSource === 'registrate') {
+    const r = fromRegistered(data, today);
+    if (r) return r;
+  }
   const bal = [...data.balances].sort((a, b) => a.day.localeCompare(b.day));
-  if (bal.length < 2) return data.settings.varieDailyDefault;
+  if (bal.length < 2) return { perDay: data.settings.varieDailyDefault, source: 'predefinito' };
   let varie = 0;
   let days = 0;
   for (let i = Math.max(1, bal.length - 4); i < bal.length; i++) {
@@ -21,6 +50,20 @@ export function estimateDailyVarie(data: AppData): Cents {
     varie += s1.value + planned - s2.value;
     days += span;
   }
-  if (days === 0) return data.settings.varieDailyDefault;
-  return Math.round(Math.max(0, varie) / days);
+  if (days === 0) return { perDay: data.settings.varieDailyDefault, source: 'predefinito' };
+  return { perDay: Math.round(Math.max(0, varie) / days), source: 'saldi' };
+}
+
+/** Spese non tracciate (centesimi al giorno): importo mensile scelto a mano, oppure spese registrate, oppure dalle ultime 4 coppie di saldi. */
+export function estimateDailyVarie(data: AppData, today: Day = todayLocal()): Cents {
+  return varieInfo(data, today).perDay;
+}
+
+/**
+ * Fino a questo giorno (compreso) le spese varie non si aggiungono alla previsione. Con la fonte "registrate" le spese di oggi e
+ * del passato sono già nelle voci: contarle di nuovo le raddoppierebbe. Stringa vuota = si contano tutti i giorni.
+ */
+export function varieSkipThrough(data: AppData, today: Day = todayLocal()): Day | '' {
+  const info = varieInfo(data, today);
+  return info.source === 'registrate' ? today : '';
 }

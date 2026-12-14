@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estimateDailyVarie } from '../../src/domain/varie';
+import { estimateDailyVarie, varieInfo, varieSkipThrough } from '../../src/domain/varie';
 import { emptyTestData } from './fixtures';
 
 describe('estimateDailyVarie', () => {
@@ -29,5 +29,65 @@ describe('estimateDailyVarie', () => {
       { value: -30000, day: '2026-02-21' }, { value: -40000, day: '2026-03-03' },
     ];
     expect(estimateDailyVarie(d)).toBe(Math.round(40000 / 41));
+  });
+});
+
+describe('spese varie dalle spese registrate', () => {
+  const TODAY = '2026-11-30';
+  function reg() {
+    const d = emptyTestData();
+    d.settings.varieSource = 'registrate';
+    d.balances = [{ value: 100000, day: '2026-09-01' }];
+    // 90 giorni di storia: 3 spese da 300 € = 900 € in 90 giorni
+    d.oneOffs = [
+      { id: 'a', name: 'spesa', kind: 'expense', amount: 30000, day: '2026-09-02', paid: true },
+      { id: 'b', name: 'spesa', kind: 'expense', amount: 30000, day: '2026-10-10', paid: true },
+      { id: 'c', name: 'spesa', kind: 'expense', amount: 30000, day: '2026-11-20', paid: true },
+    ];
+    return d;
+  }
+  it('è la media giornaliera delle uscite registrate', () => {
+    const info = varieInfo(reg(), TODAY);
+    expect(info.source).toBe('registrate');
+    expect(info.count).toBe(3);
+    expect(info.days).toBe(90);
+    expect(info.perDay).toBe(1000); // 900 € / 90 giorni
+  });
+  it('ignora entrate, voci non pagate, trasferimenti e spese oltre il limite', () => {
+    const d = reg();
+    d.oneOffs.push(
+      { id: 'i', name: 'stip', kind: 'income', amount: 200000, day: '2026-11-10', paid: true },
+      { id: 'u', name: 'futura', kind: 'expense', amount: 50000, day: '2026-11-25', paid: false },
+      { id: 'big', name: 'dentista', kind: 'expense', amount: 90000, day: '2026-10-15', paid: true },
+    );
+    d.settings.varieMaxItem = 50000;
+    const info = varieInfo(d, TODAY);
+    expect(info.count).toBe(3);
+    expect(info.perDay).toBe(1000);
+  });
+  it('con poca storia divide per almeno 14 giorni', () => {
+    const d = emptyTestData();
+    d.settings.varieSource = 'registrate';
+    d.balances = [{ value: 100000, day: '2026-11-01' }];
+    d.oneOffs = [{ id: 'a', name: 'spesa', kind: 'expense', amount: 14000, day: '2026-11-29', paid: true }];
+    expect(varieInfo(d, TODAY).perDay).toBe(1000); // 140 € / 14 giorni
+  });
+  it('senza spese registrate ricade sulla stima dai saldi', () => {
+    const d = emptyTestData();
+    d.settings.varieSource = 'registrate';
+    d.settings.varieDailyDefault = 700;
+    d.balances = [{ value: 1, day: '2026-11-01' }];
+    expect(varieInfo(d, TODAY)).toMatchObject({ source: 'predefinito', perDay: 700 });
+  });
+  it('l importo scelto a mano ha la precedenza', () => {
+    const d = reg();
+    d.settings.varieMonthly = 60000;
+    expect(varieInfo(d, TODAY).source).toBe('manuale');
+  });
+  it('con le spese registrate non si contano le spese varie di oggi e del passato', () => {
+    const d = reg();
+    expect(varieSkipThrough(d, TODAY)).toBe(TODAY);
+    d.settings.varieSource = 'saldi';
+    expect(varieSkipThrough(d, TODAY)).toBe('');
   });
 });

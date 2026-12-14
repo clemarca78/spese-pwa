@@ -2,7 +2,7 @@ import { latestBalance, paidAfterBalance } from './calc';
 import { addDays } from './days';
 import { buildItems } from './items';
 import type { AppData, Cents, Day, ForecastPoint, Item } from './types';
-import { estimateDailyVarie } from './varie';
+import { estimateDailyVarie, varieSkipThrough } from './varie';
 
 export interface PlannedItem {
   /** Giorno in cui la voce pesa sulla previsione. */
@@ -44,11 +44,12 @@ export function forecast(data: AppData, horizonDays: number): ForecastPoint[] {
     byDay.set(day, (byDay.get(day) ?? 0) + (item.kind === 'income' ? item.amount : -item.amount));
   }
   const varie = data.settings.varieEnabled ? estimateDailyVarie(data) : 0;
+  const skip = varieSkipThrough(data);
   const points: ForecastPoint[] = [{ day: bal.day, balance: bal.value }];
   let cur = bal.value;
   for (let i = 1; i <= horizonDays; i++) {
     const day = addDays(bal.day, i);
-    cur += (byDay.get(day) ?? 0) - varie;
+    cur += (byDay.get(day) ?? 0) - (day > skip ? varie : 0);
     points.push({ day, balance: cur });
   }
   return points;
@@ -65,6 +66,7 @@ export function cumulativeFlows(data: AppData, horizonDays: number): { income: F
     m.set(day, (m.get(day) ?? 0) + item.amount);
   }
   const varie = data.settings.varieEnabled ? estimateDailyVarie(data) : 0;
+  const skip = varieSkipThrough(data);
   const income: ForecastPoint[] = [{ day: bal.day, balance: 0 }];
   const expense: ForecastPoint[] = [{ day: bal.day, balance: 0 }];
   let i = 0;
@@ -72,7 +74,7 @@ export function cumulativeFlows(data: AppData, horizonDays: number): { income: F
   for (let n = 1; n <= horizonDays; n++) {
     const day = addDays(bal.day, n);
     i += inc.get(day) ?? 0;
-    e += (exp.get(day) ?? 0) + varie;
+    e += (exp.get(day) ?? 0) + (day > skip ? varie : 0);
     income.push({ day, balance: i });
     expense.push({ day, balance: e });
   }
@@ -94,13 +96,17 @@ export function monthlyFlows(data: AppData, horizonDays: number): MonthFlow[] {
   const bal = latestBalance(data);
   if (!bal) return [];
   const varie = data.settings.varieEnabled ? estimateDailyVarie(data) : 0;
+  const skip = varieSkipThrough(data);
   const byMonth = new Map<string, MonthFlow>();
   const slot = (month: string) => {
     let m = byMonth.get(month);
     if (!m) byMonth.set(month, (m = { month, income: 0, expense: 0, varie: 0, items: [] }));
     return m;
   };
-  for (let i = 1; i <= horizonDays; i++) slot(addDays(bal.day, i).slice(0, 7)).varie += varie;
+  for (let i = 1; i <= horizonDays; i++) {
+    const day = addDays(bal.day, i);
+    slot(day.slice(0, 7)).varie += day > skip ? varie : 0;
+  }
   for (const p of plannedItems(data, horizonDays).sort((a, b) => a.day.localeCompare(b.day) || a.item.name.localeCompare(b.item.name))) {
     const m = slot(p.day.slice(0, 7));
     if (p.item.kind === 'income') m.income += p.item.amount;

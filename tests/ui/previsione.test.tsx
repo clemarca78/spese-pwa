@@ -174,3 +174,23 @@ describe('Spese varie al mese', () => {
     expect(data.value.settings.varieMonthly).toBeUndefined();
   });
 });
+
+describe('Fonte delle spese varie', () => {
+  it('si sceglie la fonte e il testo dice da dove viene il numero', () => {
+    const d = emptyData();
+    const day = new Date().toISOString().slice(0, 10);
+    d.settings.varieEnabled = true;
+    d.balances = [{ value: 100000, day }];
+    d.oneOffs = [{ id: 'a', name: 'spesa', kind: 'expense', amount: 30000, day, paid: true }];
+    data.value = d;
+    const { getByLabelText, getByTestId, queryByLabelText } = render(<Previsione />);
+    expect(queryByLabelText('Spesa massima da contare')).toBeNull();
+    fireEvent.change(getByLabelText('Fonte delle spese varie'), { target: { value: 'registrate' } });
+    expect(data.value.settings.varieSource).toBe('registrate');
+    expect(getByTestId('varie-now').textContent).toMatch(/1 spese registrate negli ultimi 14 giorni/);
+    expect(getByTestId('varie-now').textContent).toMatch(/651,83/); // 300 € in 14 giorni, riportati a un mese
+    fireEvent.input(getByLabelText('Spesa massima da contare'), { target: { value: '100' } });
+    expect(data.value.settings.varieMaxItem).toBe(10000);
+    expect(getByTestId('varie-now').textContent).not.toMatch(/registrate/); // la spesa da 300 € supera il limite: ricade sui saldi
+  });
+});

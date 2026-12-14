@@ -1,7 +1,7 @@
 import { signal } from '@preact/signals';
 import { useState } from 'preact/hooks';
 import { latestBalance } from '../domain/calc';
-import { estimateDailyVarie } from '../domain/varie';
+import { REGISTRATE_WINDOW, varieInfo } from '../domain/varie';
 import { savingsPlan } from '../domain/savings';
 import { parseEuro } from '../domain/money';
 import { hasMultipleAccounts, planData } from '../domain/accounts';
@@ -111,6 +111,7 @@ export function Previsione() {
       </main>
     );
   }
+  const vi = varieInfo(d);
   const points = forecast(d, horizonDays.value);
   const below = firstBelow(points, 0);
   const drops = biggestDrops(points, 3);
@@ -159,7 +160,25 @@ export function Previsione() {
         </label>
         {d.settings.varieEnabled ? (
           <div class="varie-set">
-            <p data-testid="varie-now">Ora l&apos;app conta {formatEuro(Math.round((estimateDailyVarie(d) * 365) / 12))} al mese di spese varie{d.settings.varieMonthly === undefined ? (d.balances.length < 2 ? ' (hai inserito un solo saldo: la stima da saldi non è possibile)' : ' (stima dai tuoi ultimi saldi)') : ' (importo scelto da te)'}.</p>
+            <p data-testid="varie-now">Ora l&apos;app conta {formatEuro(Math.round((vi.perDay * 365) / 12))} al mese di spese varie ({vi.source === 'manuale' ? 'importo scelto da te' : vi.source === 'registrate' ? `media di ${vi.count} spese registrate negli ultimi ${vi.days} giorni` : vi.source === 'saldi' ? 'stima dai tuoi ultimi saldi' : 'hai inserito un solo saldo: la stima da saldi non è possibile'}).</p>
+            <label class="field">Come stimarle (se non scrivi un importo)
+              <select aria-label="Fonte delle spese varie" value={d.settings.varieSource ?? 'saldi'}
+                onChange={(e) => { const varieSource = e.currentTarget.value as 'saldi' | 'registrate'; void mutate((x) => ({ ...x, settings: { ...x.settings, varieSource } })); }}>
+                <option value="saldi">Dai saldi che inserisci</option>
+                <option value="registrate">Dalle spese che registri</option>
+              </select>
+            </label>
+            {d.settings.varieSource === 'registrate' && d.settings.varieMonthly === undefined && vi.source !== 'registrate' ? <p class="muted" data-testid="varie-no-registrate">Non hai ancora spese registrate negli ultimi {REGISTRATE_WINDOW} giorni: per ora uso la stima dai saldi.</p> : null}
+            {d.settings.varieSource === 'registrate' ? (
+              <label>Non contare le singole spese sopra (es. il dentista) <input aria-label="Spesa massima da contare" inputMode="decimal" placeholder="nessun limite"
+                defaultValue={d.settings.varieMaxItem === undefined ? '' : String(d.settings.varieMaxItem / 100).replace('.', ',')}
+                onInput={(e) => {
+                  const v = e.currentTarget.value.trim();
+                  const c = v === '' ? undefined : parseEuro(v);
+                  if (c === null || (c !== undefined && c <= 0)) return;
+                  void mutate((x) => ({ ...x, settings: { ...x.settings, varieMaxItem: c } }));
+                }} /></label>
+            ) : null}
             <label>Spese varie al mese (cibo, benzina, contanti) <input aria-label="Spese varie al mese" inputMode="decimal" placeholder="stima automatica"
               defaultValue={d.settings.varieMonthly === undefined ? '' : String(d.settings.varieMonthly / 100).replace('.', ',')}
               onInput={(e) => {
@@ -170,7 +189,7 @@ export function Previsione() {
               }} /></label>
           </div>
         ) : null}
-        <p class="muted varie-hint">Aggiunge ogni giorno una spesa media, calcolata dai tuoi ultimi saldi, per quello che non registri (contanti, piccole spese).</p>
+        <p class="muted varie-hint">Aggiunge ogni giorno una spesa media per quello che le regole non coprono (cibo, benzina, piccole spese), dal giorno di oggi in poi se la stima viene dalle spese registrate.</p>
         <details class="guide">
           <summary>Come leggere il grafico</summary>
           <ul>

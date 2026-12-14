@@ -109,6 +109,10 @@ export interface Settings {
   varieDailyDefault: Cents;
   /** Spese varie al mese scelte a mano: se presente sostituisce la stima dai saldi. */
   varieMonthly?: Cents;
+  /** Da dove viene la stima delle spese varie quando non c'è un importo scelto a mano (assente = dai saldi). */
+  varieSource?: 'saldi' | 'registrate';
+  /** Con la fonte "registrate": le singole spese sopra questa cifra non contano (es. il dentista). */
+  varieMaxItem?: Cents;
   backupReminderDays: number;
   lastBackupAt?: string;
   /** Giorno del mese in cui arriva lo stipendio (1-28, default 10). */
