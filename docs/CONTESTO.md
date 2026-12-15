@@ -1,6 +1,6 @@
 # Spese PWA: contesto del progetto
 
-Ultimo aggiornamento: 2026-12-09.
+Ultimo aggiornamento: 2026-12-15.
 
 ## Cos'è
 PWA personale per le spese, usata sul telefono Android dell'utente al posto di un Excel. I dati restano sul telefono (IndexedDB) con sincronizzazione/backup su Google Drive.
@@ -63,3 +63,15 @@ Servono per distinguere la liquidità: conto corrente, contanti (prelievi), acca
 - Mese: con più conti compaiono i chip "Tutti i conti / <conto>" (`contoSel`), la scheda riepilogo con una riga per conto e il saldo per conto; con un solo conto la schermata è identica a prima. Voci e regole hanno il campo Conto. Scheda "Conti e trasferimenti" (`src/ui/Conti.tsx`): aggiungere, rinominare, cambiare tipo e "Conta in Usabile", eliminare (spostando o eliminando regole e voci; i saldi del conto sparito si eliminano sempre) e registrare trasferimenti.
 - Previsione, Simula e Accantonamento usano `planData`: con più conti, la somma dei conti usabili (un saldo di oggi pari alla somma dei residui). Limite: con più conti la stima delle spese varie dai saldi non è possibile, serve l'importo mensile a mano.
 - Non fatto: obiettivo di accantonamento collegato al conto "Accantonamento"; Previsione per un singolo conto; conto sulle spese catturate dalle notifiche (vanno sul principale, si cambia con Modifica).
+
+## Novità dopo i conti (2026-12-10 / 2026-12-15)
+- **Descrizione** (`note`) facoltativa su regole e voci singole.
+- **Mese**: modulo "Aggiungi una voce" in alto (chiuso di default) + pulsante + fisso; voci raggruppate per giorno (comprimibili). Le entrate con accredito automatico già arrivate restano in elenco (lo stipendio); gli addebiti automatici passati sono nascosti, si vedono nel filtro "Pagate". Una regola con addebito automatico che scatta oggi resta in elenco con ✓ fino a domani.
+- **Usabile, riquadro "Come si calcola"**: sulle voci di regola si può correggere l'importo, segnare "Già addebitata" (Già nel mio saldo / Non ancora nel saldo), "Pagata" o "Non dovuta" (`DebitActions` in `Mese.tsx`). Se hai già inserito la bolletta come voce singola, sulla regola si usa "Non dovuta", non "Già addebitata" (si conterebbe due volte).
+- **Regole**: avviso se nel periodo non cade nessuna data. Cambiare giorno/mesi di una regola con addebito automatico sposta anche le occorrenze passate (possono scalare dal conto una seconda volta): per cambiare ciclo meglio mettere una data di Fine alla vecchia regola e crearne una nuova.
+- **Grafici per categoria** (`src/ui/CategoryCharts.tsx`, nella scheda "Totali per categoria"): barre ordinate (uscite/entrate) e colonne mese per mese degli ultimi 12 mesi (`monthlyTotals`).
+- **Previsione**: il grafico (`LineChart`) segna il primo giorno sotto soglia, il punto più basso, la linea del margine, gli eventi più grandi (`chartMarkers`) e si legge scorrendo il dito (data, valori, voci del giorno). Entrate/uscite cumulate nascoste di default.
+- **Spese varie**: tre fonti. Importo mensile a mano (`varieMonthly`, ha sempre la precedenza), dalle spese registrate (`varieSource: 'registrate'`: media delle voci singole pagate degli ultimi 90 giorni, minimo 14 giorni; `varieMaxItem` esclude le singole spese grosse; `varieExcluded` esclude categorie, di base quelle con regole di uscita), oppure dai saldi. Con "registrate" le spese varie si aggiungono solo dai giorni dopo oggi (`varieSkipThrough`). Il riquadro "Cosa conta nella media" mostra il peso di ogni categoria.
+- **Accantonamento**: usa le stesse spese varie; con consiglio 0 un riquadro spiega perché (avanzo negativo, saldo che scende troppo, mesi tutti esclusi).
+- Problema visto dall'utente (2026-12-14): spese varie stimate 2.092 €/mese su 82 spese in 36 giorni, probabilmente con doppio conteggio di cose già nelle regole: la previsione scendeva sotto zero e l'accantonamento diceva 0. Da verificare dopo la pulizia delle categorie.
+- Test: circa 396.
