@@ -1,0 +1,1 @@
+- [Progetto spese-pwa](spese-pwa-progetto.md) — PWA spese personale, deploy manuale, documenti in docs/
