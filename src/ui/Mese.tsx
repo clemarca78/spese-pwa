@@ -345,6 +345,37 @@ export function Mese() {
     if (last && last.day === i.day) last.list.push(i);
     else groups.push({ day: i.day, list: [i] });
   }
+  // all'inizio del mese l'elenco è quasi vuoto (soprattutto sui contanti, che non hanno regole): si mostrano anche gli ultimi 7 giorni del mese scorso
+  const recentFrom = addDays(today, -7);
+  const recent = viewMonth.value === today.slice(0, 7) && recentFrom < start
+    ? buildItems(d, recentFrom, addDays(start, -1)).filter((i) => !(i.kind === 'expense' && i.autoDebit && i.paid && i.day < today && filtro.value !== 'pagate')).filter(passes[filtro.value]).filter(byCategory).filter((i) => !i.skipped)
+    : [];
+  const recentGroups: Array<{ day: Day; list: Item[] }> = [];
+  for (const i of recent) {
+    const last = recentGroups.at(-1);
+    if (last && last.day === i.day) last.list.push(i);
+    else recentGroups.push({ day: i.day, list: [i] });
+  }
+  const renderDay = (g: { day: Day; list: Item[] }, dflt: boolean) => {
+    const net = g.list.reduce((t, i) => (i.skipped ? t : t + (i.kind === 'income' ? i.amount : -i.amount)), 0);
+    const isOpen = dayOpen.value[g.day] ?? dflt;
+    return (
+      <details class="day-group" key={g.day} open={isOpen} data-testid="day-group"
+        onToggle={(e) => {
+          const o = e.currentTarget.open;
+          if (o !== isOpen) dayOpen.value = { ...dayOpen.value, [g.day]: o };
+        }}>
+        <summary>
+          <span class="day-name">{dayLabel(g.day)}{g.day === today ? ' · oggi' : ''}</span>
+          <span class="muted">{g.list.length} {g.list.length === 1 ? 'voce' : 'voci'}</span>
+          <span class={net < 0 ? 'neg' : 'pos'}>{formatEuro(net)}</span>
+        </summary>
+        <ul class="items">
+          {g.list.map((i) => <ItemRow key={i.key} item={i} />)}
+        </ul>
+      </details>
+    );
+  };
   const late = viewMonth.value === today.slice(0, 7) && (filtro.value === 'tutte' || filtro.value === 'da-pagare') ? arretrati(d, start).filter(byCategory) : [];
   const year = viewMonth.value.slice(0, 4);
   const totals = totalsByCategory(d, periodoTotali.value === 'mese' ? start : `${year}-01-01`, periodoTotali.value === 'mese' ? end : `${year}-12-31`);
@@ -514,27 +545,14 @@ export function Mese() {
           <button class="link" onClick={() => (dayOpen.value = Object.fromEntries(groups.map((g) => [g.day, false])))}>Comprimi tutti i giorni</button>
         </div>
       ) : null}
-      {groups.map((g) => {
-        const net = g.list.reduce((t, i) => (i.skipped ? t : t + (i.kind === 'income' ? i.amount : -i.amount)), 0);
-        const isOpen = dayOpen.value[g.day] ?? defaultOpen(g.day, g.list, today);
-        return (
-          <details class="day-group" key={g.day} open={isOpen} data-testid="day-group"
-            onToggle={(e) => {
-              const o = e.currentTarget.open;
-              if (o !== isOpen) dayOpen.value = { ...dayOpen.value, [g.day]: o };
-            }}>
-            <summary>
-              <span class="day-name">{dayLabel(g.day)}{g.day === today ? ' · oggi' : ''}</span>
-              <span class="muted">{g.list.length} {g.list.length === 1 ? 'voce' : 'voci'}</span>
-              <span class={net < 0 ? 'neg' : 'pos'}>{formatEuro(net)}</span>
-            </summary>
-            <ul class="items">
-              {g.list.map((i) => <ItemRow key={i.key} item={i} />)}
-            </ul>
-          </details>
-        );
-      })}
+      {groups.map((g) => renderDay(g, defaultOpen(g.day, g.list, today)))}
       {items.length === 0 ? <p class="empty">{all.length === 0 ? 'Nessuna voce in questo mese.' : 'Nessuna voce con questo filtro.'}</p> : null}
+      {recentGroups.length > 0 ? (
+        <section class="recent-section" data-testid="recent-section">
+          <h3>Gli ultimi giorni del mese scorso</h3>
+          {recentGroups.map((g) => renderDay(g, true))}
+        </section>
+      ) : null}
 
       <details class="card cat-totals">
         <summary>Totali per categoria</summary>

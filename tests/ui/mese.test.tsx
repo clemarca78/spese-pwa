@@ -776,3 +776,34 @@ describe('Mese: saltare una voce di una regola', () => {
     confirm.mockRestore();
   });
 });
+
+describe('Mese: gli ultimi giorni del mese scorso', () => {
+  const conSpesa = () => {
+    const d = emptyData();
+    d.balances = [{ value: 150000, day: '2026-10-01' }];
+    d.settings.lastBackupAt = new Date().toISOString();
+    d.oneOffs = [{ id: 'p1', name: 'Pane', kind: 'expense', amount: 300, day: '2026-10-29', paid: true, paidOn: '2026-10-29' },
+      { id: 'p2', name: 'Vecchia', kind: 'expense', amount: 900, day: '2026-10-10', paid: true, paidOn: '2026-10-10' }];
+    data.value = d;
+  };
+  it('a inizio mese si vedono le spese degli ultimi 7 giorni del mese scorso, non quelle più vecchie', () => {
+    vi.setSystemTime(new Date(2026, 10, 2, 12));
+    viewMonth.value = '2026-11';
+    conSpesa();
+    const { container } = render(<Mese />);
+    const sec = container.querySelector('[data-testid="recent-section"]');
+    expect(sec?.textContent).toContain('Pane');
+    expect(sec?.textContent).not.toContain('Vecchia');
+  });
+  it('a metà mese la sezione non c è, e non c è nei mesi passati', () => {
+    conSpesa();
+    viewMonth.value = '2026-11';
+    const { container, unmount } = render(<Mese />); // oggi è il 20/11
+    expect(container.querySelector('[data-testid="recent-section"]')).toBeNull();
+    unmount();
+    vi.setSystemTime(new Date(2026, 10, 2, 12));
+    viewMonth.value = '2026-10';
+    const r = render(<Mese />);
+    expect(r.container.querySelector('[data-testid="recent-section"]')).toBeNull();
+  });
+});

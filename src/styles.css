@@ -210,3 +210,6 @@ small.note { display: block; color: var(--muted); font-style: italic; overflow-w
 /* "Importa": un pulsante vero; il campo file sta sopra, invisibile, e apre la scelta del file */
 .file-btn { position: relative; display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px; margin-top: 8px; border-radius: 10px; background: var(--accent); color: #fff; cursor: pointer; overflow: hidden; }
 .file-btn input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; opacity: 0; cursor: pointer; }
+
+.recent-section { margin-top: 8px; }
+.recent-section h3 { font-size: 1rem; color: var(--muted); margin: 12px 0 4px; }
