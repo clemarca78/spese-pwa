@@ -87,7 +87,7 @@ export function Impostazioni() {
         <h3>Backup</h3>
         <button onClick={() => void exportBackup()}>Esporta backup</button>
         <div class="row">
-          <label>Importa backup <input type="file" accept="application/json,.json" aria-label="Importa backup"
+          <label class="file-btn">Importa backup <input type="file" accept="application/json,.json" aria-label="Importa backup"
             onChange={(e) => void importBackup(e.currentTarget.files?.[0])} /></label>
         </div>
         <div class="row">
@@ -189,7 +189,7 @@ export function Impostazioni() {
           download(`spese-regole-${new Date().toISOString().slice(0, 10)}.json`, exportRulesJson(data.value));
           setMessage({ ok: true, text: `${data.value.rules.length} regole esportate.` });
         }}>Esporta regole</button>
-        <label>Importa regole <input type="file" accept="application/json,.json" aria-label="Importa regole"
+        <label class="file-btn">Importa regole <input type="file" accept="application/json,.json" aria-label="Importa regole"
           onChange={(e) => void importRules(e.currentTarget.files?.[0])} /></label>
       </section>
 
