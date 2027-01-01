@@ -85,8 +85,8 @@ export function Impostazioni() {
 
       <section class="card">
         <h3>Backup</h3>
-        <button onClick={() => void exportBackup()}>Esporta backup</button>
-        <div class="row">
+        <div class="btn-row">
+          <button onClick={() => void exportBackup()}>Esporta backup</button>
           <label class="file-btn">Importa backup <input type="file" accept="application/json,.json" aria-label="Importa backup"
             onChange={(e) => void importBackup(e.currentTarget.files?.[0])} /></label>
         </div>
@@ -185,12 +185,14 @@ export function Impostazioni() {
 
       <section class="card">
         <h3>Regole da file</h3>
+        <div class="btn-row">
         <button onClick={() => {
           download(`spese-regole-${new Date().toISOString().slice(0, 10)}.json`, exportRulesJson(data.value));
           setMessage({ ok: true, text: `${data.value.rules.length} regole esportate.` });
         }}>Esporta regole</button>
         <label class="file-btn">Importa regole <input type="file" accept="application/json,.json" aria-label="Importa regole"
           onChange={(e) => void importRules(e.currentTarget.files?.[0])} /></label>
+        </div>
       </section>
 
       <section class="card">

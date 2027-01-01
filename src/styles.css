@@ -213,3 +213,6 @@ small.note { display: block; color: var(--muted); font-style: italic; overflow-w
 
 .recent-section { margin-top: 8px; }
 .recent-section h3 { font-size: 1rem; color: var(--muted); margin: 12px 0 4px; }
+
+.btn-row { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+.btn-row .file-btn, .btn-row button { margin-top: 8px; }
