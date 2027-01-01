@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { buildItems } from '../../src/domain/items';
+import { residual } from '../../src/domain/calc';
 import { biggestDrops, chartMarkers, cumulativeFlows, firstBelow, forecast, monthlyFlows } from '../../src/domain/forecast';
 import type { OneOff } from '../../src/domain/types';
 import { emptyTestData } from './fixtures';
@@ -168,5 +170,35 @@ describe('chartMarkers', () => {
   it('rispetta i limiti per entrate e uscite', () => {
     const { markers } = chartMarkers(base(), 60, 0, 1);
     expect(markers).toHaveLength(1);
+  });
+});
+
+describe('regole solo previsione', () => {
+  const T = '2026-11-20';
+  const mk = () => {
+    const d = emptyTestData();
+    d.balances = [{ value: 100000, day: '2026-11-03', at: '2026-11-03T08:00:00.000Z' }];
+    d.rules = [
+      { id: 'gas', name: 'Gas (stima)', kind: 'expense', amount: 10000, variable: false, rrule: 'FREQ=MONTHLY;BYMONTHDAY=2', start: '2026-01-01', active: true, forecastOnly: true, autoDebit: true },
+    ];
+    return d;
+  };
+  it('non compaiono tra le voci di Mese, né toccano il residuo', () => {
+    const d = mk();
+    expect(buildItems(d, '2026-11-01', '2027-03-31', T)).toHaveLength(0);
+    expect(residual(d, T, T)).toBe(100000);
+  });
+  it('pesano solo sui giorni futuri della previsione', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 10, 20, 12));
+    try {
+      const pts = forecast(mk(), 60);
+      const at = (day: string) => pts.find((p) => p.day === day)?.balance;
+      expect(at('2026-11-19')).toBe(100000 - 0); // il 2/11 è passato e il 2/12 non ancora arrivato
+      expect(at('2026-12-02')).toBe(90000);
+      expect(at('2027-01-02')).toBe(80000);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

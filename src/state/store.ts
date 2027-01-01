@@ -232,8 +232,8 @@ export function addOneOff(o: Omit<OneOff, 'id'>): Promise<void> {
   return mutate((d) => ({ ...d, oneOffs: [...d.oneOffs, { ...o, id: crypto.randomUUID() }] }));
 }
 
-export function addAccount(name: string, kind: AccountKind, usable: boolean): Promise<void> {
-  return mutate((d) => ({ ...d, accounts: [...listAccounts(d), { id: crypto.randomUUID(), name: name.trim(), kind, usable }] }));
+export function addAccount(name: string, kind: AccountKind, usable: boolean, icon?: string): Promise<void> {
+  return mutate((d) => ({ ...d, accounts: [...listAccounts(d), { id: crypto.randomUUID(), name: name.trim(), kind, usable, ...(icon ? { icon } : {}) }] }));
 }
 
 export function updateAccount(id: string, patch: Partial<Omit<Account, 'id'>>): Promise<void> {

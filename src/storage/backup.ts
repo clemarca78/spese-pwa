@@ -109,6 +109,7 @@ function checkRule(r: unknown): Rule {
   if (o.note !== undefined && typeof o.note !== 'string') fail(`regola ${name}: descrizione non valida`);
   if (o.accountId !== undefined && typeof o.accountId !== 'string') fail(`regola ${name}: conto non valido`);
   if (o.autoDebit !== undefined && typeof o.autoDebit !== 'boolean') fail(`regola ${name}: addebito automatico non valido`);
+  if (o.forecastOnly !== undefined && typeof o.forecastOnly !== 'boolean') fail(`regola ${name}: «solo previsione» non valido`);
   if (o.monthAmounts !== undefined) {
     const m = obj(o.monthAmounts, `regola ${name}: importi per mese`);
     for (const [k, v] of Object.entries(m)) {
@@ -154,6 +155,7 @@ function checkAccounts(v: unknown): void {
     if (typeof x.id !== 'string' || typeof x.name !== 'string' || !x.name.trim()) fail('conto non valido');
     if (!['corrente', 'contanti', 'accantonamento', 'altro'].includes(x.kind as string)) fail('conto: tipo non valido');
     if (typeof x.usable !== 'boolean') fail('conto non valido');
+    if (x.icon !== undefined && (typeof x.icon !== 'string' || x.icon.length > 16)) fail('conto: icona non valida');
   });
 }
 
@@ -188,6 +190,8 @@ export function parseImport(text: string): AppData {
       if (x.note !== undefined && typeof x.note !== 'string') fail('trasferimento non valido');
     });
   }
+  // vecchie versioni hanno lasciato override senza regola (es. `pendingDebit`): non servono più, si scartano
+  if (Array.isArray(o.overrides)) o.overrides = o.overrides.filter((v) => !(v && typeof v === 'object' && !Array.isArray(v) && (v as Obj).ruleId === undefined));
   arr(o.overrides, 'override').forEach((v) => {
     const x = obj(v, 'override');
     if (typeof x.ruleId !== 'string') fail('override non valido');

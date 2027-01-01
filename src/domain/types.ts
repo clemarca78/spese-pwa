@@ -11,6 +11,8 @@ export interface Account {
   kind: AccountKind;
   /** Conta nella somma "Usabile" (i soldi che puoi spendere). */
   usable: boolean;
+  /** Emoji scelta per il conto; senza, si usa quella del tipo. */
+  icon?: string;
 }
 /** Soldi spostati da un conto all'altro (prelievo, versamento): non è una spesa né un'entrata. */
 export interface Transfer {
@@ -47,6 +49,11 @@ export interface Rule {
   note?: string;
   /** Conto su cui pesa (assente = principale). */
   accountId?: string;
+  /**
+   * Solo stima per la previsione: non compare in Mese e non tocca saldo, Usabile, arretrati o spese varie.
+   * Pesa solo sui giorni futuri di Previsione, Simula e Accantonamento.
+   */
+  forecastOnly?: boolean;
 }
 export interface Category {
   id: string;

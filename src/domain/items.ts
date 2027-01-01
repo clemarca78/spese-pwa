@@ -13,9 +13,14 @@ export function estimateVariable(rule: Rule, overrides: Override[], before?: Day
 }
 
 /** `today`: le voci con addebito automatico risultano pagate dalla loro scadenza in poi. */
-export function buildItems(data: AppData, from: Day, to: Day, today: Day = todayLocal()): Item[] {
+/**
+ * Le regole «solo previsione» non compaiono mai qui: Mese, saldo, Usabile e arretrati non le vedono.
+ * Con `onlyForecast` è il contrario, e serve solo alla previsione.
+ */
+export function buildItems(data: AppData, from: Day, to: Day, today: Day = todayLocal(), onlyForecast = false): Item[] {
   const items: Item[] = [];
   for (const rule of data.rules) {
+    if (!!rule.forecastOnly !== onlyForecast) continue;
     for (const day of expandRule(rule, from, to)) {
       const o = data.overrides.find((x) => x.ruleId === rule.id && x.day === day);
       const hasAmount = o?.amount !== undefined;
@@ -41,6 +46,7 @@ export function buildItems(data: AppData, from: Day, to: Day, today: Day = today
       });
     }
   }
+  if (onlyForecast) return items;
   for (const o of data.oneOffs) {
     if (o.day < from || o.day > to) continue;
     items.push({

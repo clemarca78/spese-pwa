@@ -1,5 +1,5 @@
 import { latestBalance, paidAfterBalance } from './calc';
-import { addDays } from './days';
+import { addDays, todayLocal } from './days';
 import { buildItems } from './items';
 import type { AppData, Cents, Day, ForecastPoint, Item } from './types';
 import { formatEuro } from './money';
@@ -27,6 +27,12 @@ export function plannedItems(data: AppData, horizonDays: number): PlannedItem[] 
       continue;
     }
     out.push({ day: item.day, item });
+  }
+  // stime «solo previsione» (es. bollette): contano solo da domani, mai sul passato
+  const tomorrow = addDays(todayLocal(), 1);
+  const est = tomorrow > firstDay ? tomorrow : firstDay;
+  for (const item of buildItems(data, est, addDays(bal.day, horizonDays), todayLocal(), true)) {
+    if (!item.skipped) out.push({ day: item.day, item });
   }
   // voci con scadenza passata ma pagate dopo il saldo: il saldo non le contiene, pesano sul primo giorno futuro
   for (const item of buildItems(data, addDays(bal.day, -366), bal.day)) {

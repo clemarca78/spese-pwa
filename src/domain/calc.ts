@@ -87,7 +87,7 @@ export function monthlyFixedCost(rules: Rule[], today: Day): Cents {
   const to = addDays(today, 364);
   let total = 0;
   for (const r of rules) {
-    if (r.kind !== 'expense' || r.variable) continue;
+    if (r.kind !== 'expense' || r.variable || r.forecastOnly) continue;
     total += expandRule(r, today, to).length * r.amount;
   }
   return Math.round(total / 12);

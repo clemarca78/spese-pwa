@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accountView, accountsSummary, allView, planData } from '../../src/domain/accounts';
+import { accountIcon, accountView, accountsSummary, allView, planData } from '../../src/domain/accounts';
 import { residual } from '../../src/domain/calc';
 import { buildItems } from '../../src/domain/items';
 import { type AppData, MAIN_ACCOUNT } from '../../src/domain/types';
@@ -145,5 +145,20 @@ describe('conti nel backup', () => {
   it('un backup vecchio, senza conti, si importa e usa solo il principale', () => {
     const d = emptyData();
     expect(ensureDefaults(parseImport(exportJson(d))).accounts).toHaveLength(1);
+  });
+});
+
+describe('icone dei conti', () => {
+  it('senza scelta si usa l icona del tipo, altrimenti quella scelta', () => {
+    expect(accountIcon({ id: 'x', name: 'a', kind: 'contanti', usable: true })).toBe('💶');
+    expect(accountIcon({ id: 'x', name: 'a', kind: 'contanti', usable: true, icon: '👩' })).toBe('👩');
+  });
+  it('l icona passa da esporta e importa, e una troppo lunga si rifiuta', () => {
+    const d = twoAccounts();
+    d.accounts = (d.accounts ?? []).map((a) => (a.id === 'cash' ? { ...a, icon: '👛' } : a));
+    expect(parseImport(exportJson(d)).accounts?.find((a) => a.id === 'cash')?.icon).toBe('👛');
+    const bad = JSON.parse(exportJson(d));
+    bad.accounts[1].icon = 'x'.repeat(40);
+    expect(() => parseImport(JSON.stringify(bad))).toThrow(/icona/);
   });
 });

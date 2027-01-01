@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { accountName, accountsSummary, accountView, allView, hasMultipleAccounts, listAccounts } from '../domain/accounts';
+import { accountIcon, accountName, accountsSummary, accountView, allView, hasMultipleAccounts, listAccounts } from '../domain/accounts';
 import { available, latestBalance, payHorizon, residual } from '../domain/calc';
 import { addDays, endOfMonth, monthLabel, todayLocal } from '../domain/days';
 import { merchantKey } from '../domain/captures';
@@ -12,6 +12,7 @@ import { addBalance, addOneOff, confirmCapture, data, deleteOneOff, deleteTransf
 import { backupDue } from '../storage/backup';
 import { CategoryBars, CategoryTrend, KindToggle } from './CategoryCharts';
 import { Conti } from './Conti';
+import { Cerca } from './Cerca';
 import { screen } from './Nav';
 
 export const viewMonth = signal(todayLocal().slice(0, 7));
@@ -169,11 +170,15 @@ function ItemRow({ item, arretrato }: { item: Item; arretrato?: boolean }) {
               void deleteOneOff(item.oneOffId as string);
             }}>Elimina</button>
         </div>
-      ) : item.ruleId && arretrato ? (
+      ) : item.ruleId && item.skipped ? (
+        <div class="actions">
+          <button class="link" aria-label={`Ripristina: ${label}`} onClick={() => void setSkipped(item, false)}>Ripristina</button>
+        </div>
+      ) : item.ruleId && !item.paid ? (
         <div class="actions">
           <button class="link" aria-label={`Salta: ${label}`}
             onClick={() => {
-              if (!window.confirm(`Segnare "${item.name}" del ${fullDate} come non dovuta? Non comparirà più e non conta nei calcoli.`)) return;
+              if (!window.confirm(`Saltare "${item.name}" del ${fullDate}? Non conta più nei calcoli e non cambia le volte successive. Puoi ripristinarla.`)) return;
               void setSkipped(item, true);
             }}>Salta</button>
         </div>
@@ -292,7 +297,7 @@ function AddOneOff() {
         <div class="row">
           <label class="field">Conto
             <select aria-label="Conto voce" value={accountId} onChange={(e) => setAccountId(e.currentTarget.value)}>
-              {listAccounts(data.value).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              {listAccounts(data.value).map((a) => <option key={a.id} value={a.id}>{accountIcon(a)} {a.name}</option>)}
             </select>
           </label>
         </div>
@@ -375,7 +380,7 @@ export function Mese() {
         <div class="row filters" role="group" aria-label="Conto">
           <button class={`chip ${sel === '' ? 'active' : ''}`} aria-pressed={sel === ''} onClick={() => (contoSel.value = '')}>Tutti i conti</button>
           {listAccounts(full).map((a) => (
-            <button key={a.id} class={`chip ${sel === a.id ? 'active' : ''}`} aria-pressed={sel === a.id} onClick={() => (contoSel.value = a.id)}>{a.name}</button>
+            <button key={a.id} class={`chip ${sel === a.id ? 'active' : ''}`} aria-pressed={sel === a.id} onClick={() => (contoSel.value = a.id)}><span aria-hidden="true">{accountIcon(a)} </span>{a.name}</button>
           ))}
         </div>
       ) : null}
@@ -399,7 +404,7 @@ export function Mese() {
             {summary.rows.map((r) => (
               <li class="conto-line" key={r.account.id} data-testid="conto-riga">
                 <div class="drop">
-                  <span><strong>{r.account.name}</strong>{!r.account.usable ? <small class="muted"> · non conta in Usabile</small> : null}</span>
+                  <span><span aria-hidden="true">{accountIcon(r.account)} </span><strong>{r.account.name}</strong>{!r.account.usable ? <small class="muted"> · non conta in Usabile</small> : null}</span>
                   <span data-testid="conto-importo">{r.residual === null ? 'saldo mancante' : formatEuro(r.residual)}</span>
                 </div>
                 <details>
@@ -478,6 +483,8 @@ export function Mese() {
         <summary>{editingOneOff.value !== null ? 'Modifica la voce' : '+ Aggiungi una voce'}</summary>
         <AddOneOff key={`${editingOneOff.value ?? 'new'}|${sel}`} />
       </details>
+
+      <Cerca d={d} />
 
       <div class="row filters" role="group" aria-label="Filtro voci">
         {FILTRI.map(([v, l]) => (

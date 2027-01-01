@@ -204,3 +204,5 @@ small.note { display: block; color: var(--muted); font-style: italic; overflow-w
 .chart-mk-label.tone-in { fill: var(--pos); }
 .chart-mk-label.tone-out { fill: var(--neg); }
 .chart-notes { color: var(--muted); font-size: 13px; }
+.abitudini .dim .cat-bar-fill { opacity: .45; }
+.abitudini .chips { flex-wrap: wrap; }

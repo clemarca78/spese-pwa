@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, waitFor } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addBalance, data } from '../../src/state/store';
 import { Mese, addOpen, contoSel, filtro, periodoTotali, viewMonth } from '../../src/ui/Mese';
+import { ricerca } from '../../src/ui/Cerca';
 import { graficoTipo } from '../../src/ui/CategoryCharts';
 import { MAIN_ACCOUNT } from '../../src/domain/types';
 import { emptyData } from '../../src/storage/backup';
@@ -16,6 +17,7 @@ beforeEach(() => {
   periodoTotali.value = 'mese';
   graficoTipo.value = 'expense';
   filtro.value = 'tutte';
+  ricerca.value = '';
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 10, 20, 12));
 });
@@ -736,5 +738,41 @@ describe('Usabile: voci della regola dal riquadro', () => {
     fireEvent.click(getByLabelText('Non dovuta nel riepilogo: Gas'));
     expect(tid(container, 'disponibile')).toContain('1.000,00');
     expect(data.value.overrides.find((o) => o.ruleId === 'gas')?.skipped).toBe(true);
+  });
+});
+
+describe('Mese: ricerca', () => {
+  it('cerca in tutti i mesi e toccando il risultato si va a quel mese', async () => {
+    withBalance();
+    const d = data.value;
+    d.oneOffs = [...d.oneOffs, { id: 'o9', name: 'Regalo Marco', kind: 'expense', amount: 3000, day: '2026-09-15', paid: true }];
+    data.value = { ...d };
+    ricerca.value = '';
+    const { container, getByLabelText } = render(<Mese />);
+    fireEvent.input(getByLabelText('Cerca nelle spese'), { target: { value: 'regalo' } });
+    await waitFor(() => expect(container.querySelectorAll('[data-testid="cerca-riga"]')).toHaveLength(1));
+    expect(text(container)).toContain('30,00');
+    fireEvent.click(getByLabelText('Vai a 2026-09: Regalo Marco'));
+    await waitFor(() => expect(viewMonth.value).toBe('2026-09'));
+    fireEvent.input(getByLabelText('Cerca nelle spese'), { target: { value: 'zzzz' } });
+    await waitFor(() => expect(tid(container, 'cerca-vuoto')).toContain('Nessuna voce'));
+    ricerca.value = '';
+  });
+});
+
+describe('Mese: saltare una voce di una regola', () => {
+  it('Salta e Ripristina valgono per qualsiasi occorrenza, non solo per gli arretrati', async () => {
+    const d = emptyData();
+    d.balances = [{ value: 150000, day: '2026-11-03' }];
+    d.settings.lastBackupAt = new Date().toISOString();
+    d.rules = [{ id: 'cap', name: 'Taglio capelli', kind: 'expense', amount: 2000, variable: false, rrule: 'FREQ=MONTHLY;BYMONTHDAY=25', start: '2026-01-01', active: true }];
+    data.value = d;
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { getByLabelText } = render(<Mese />);
+    fireEvent.click(getByLabelText('Salta: Taglio capelli'));
+    await waitFor(() => expect(data.value.overrides.find((o) => o.ruleId === 'cap' && o.day === '2026-11-25')?.skipped).toBe(true));
+    fireEvent.click(getByLabelText('Ripristina: Taglio capelli'));
+    await waitFor(() => expect(data.value.overrides.find((o) => o.ruleId === 'cap' && o.day === '2026-11-25')?.skipped).toBe(false));
+    confirm.mockRestore();
   });
 });

@@ -8,6 +8,11 @@ export const KIND_LABEL: Record<AccountKind, string> = {
   altro: 'Altro',
 };
 
+/** Icone tra cui scegliere, e quella di ogni tipo di conto quando non ne hai scelta una. */
+export const ACCOUNT_ICONS = ['🏦', '💶', '🐷', '💳', '👛', '👨', '👩', '🏠', '🚗', '🎁', '✈️', '📈'];
+export const KIND_ICON: Record<AccountKind, string> = { corrente: '🏦', contanti: '💶', accantonamento: '🐷', altro: '💳' };
+export const accountIcon = (a: Account): string => a.icon || KIND_ICON[a.kind];
+
 const MAIN: Account = { id: MAIN_ACCOUNT, name: 'Conto principale', kind: 'corrente', usable: true };
 
 /** Elenco dei conti: il principale c'è sempre. */

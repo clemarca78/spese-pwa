@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { KIND_LABEL, listAccounts } from '../domain/accounts';
+import { ACCOUNT_ICONS, KIND_ICON, KIND_LABEL, accountIcon, listAccounts } from '../domain/accounts';
 import { todayLocal } from '../domain/days';
 import { formatEuro, parseEuro } from '../domain/money';
 import { type AccountKind, MAIN_ACCOUNT } from '../domain/types';
@@ -23,6 +23,10 @@ function AccountRowEditor({ id }: { id: string }) {
       <div class="row">
         <input aria-label={`Nome del conto: ${a.name}`} value={name} onInput={(e) => setName(e.currentTarget.value)}
           onBlur={() => { if (name.trim() && name.trim() !== a.name) void updateAccount(id, { name }); else setName(a.name); }} />
+        <select aria-label={`Icona del conto: ${a.name}`} value={a.icon ?? ''} onChange={(e) => void updateAccount(id, { icon: e.currentTarget.value || undefined })}>
+          <option value="">{KIND_ICON[a.kind]} (del tipo)</option>
+          {ACCOUNT_ICONS.map((i) => <option key={i} value={i}>{i}</option>)}
+        </select>
         <select aria-label={`Tipo del conto: ${a.name}`} value={a.kind} onChange={(e) => void updateAccount(id, { kind: e.currentTarget.value as AccountKind })}>
           {KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
         </select>
@@ -59,6 +63,7 @@ export function Conti() {
   const [name, setName] = useState('');
   const [kind, setKind] = useState<AccountKind>('contanti');
   const [usable, setUsable] = useState(true);
+  const [icon, setIcon] = useState('');
   const [from, setFrom] = useState(MAIN_ACCOUNT);
   const [to, setTo] = useState('');
   const [amount, setAmount] = useState('');
@@ -80,8 +85,12 @@ export function Conti() {
       </ul>
 
       <h4>Nuovo conto</h4>
-      <form class="row" onSubmit={(e) => { e.preventDefault(); if (!name.trim()) return; void addAccount(name, kind, usable).then(() => setName('')); }}>
+      <form class="row" onSubmit={(e) => { e.preventDefault(); if (!name.trim()) return; void addAccount(name, kind, usable, icon || undefined).then(() => { setName(''); setIcon(''); }); }}>
         <input placeholder="Nome (es. Contanti)" aria-label="Nome del nuovo conto" value={name} onInput={(e) => setName(e.currentTarget.value)} />
+        <select aria-label="Icona del nuovo conto" value={icon} onChange={(e) => setIcon(e.currentTarget.value)}>
+          <option value="">{KIND_ICON[kind]} (del tipo)</option>
+          {ACCOUNT_ICONS.map((i) => <option key={i} value={i}>{i}</option>)}
+        </select>
         <select aria-label="Tipo del nuovo conto" value={kind} onChange={(e) => { const k = e.currentTarget.value as AccountKind; setKind(k); setUsable(k !== 'accantonamento'); }}>
           {KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
         </select>
@@ -103,12 +112,12 @@ export function Conti() {
             <div class="row">
               <label class="field">Da
                 <select aria-label="Trasferimento da" value={from} onChange={(e) => setFrom(e.currentTarget.value)}>
-                  {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                  {accounts.map((a) => <option key={a.id} value={a.id}>{accountIcon(a)} {a.name}</option>)}
                 </select>
               </label>
               <label class="field">A
                 <select aria-label="Trasferimento a" value={toId} onChange={(e) => setTo(e.currentTarget.value)}>
-                  {accounts.filter((a) => a.id !== from).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                  {accounts.filter((a) => a.id !== from).map((a) => <option key={a.id} value={a.id}>{accountIcon(a)} {a.name}</option>)}
                 </select>
               </label>
             </div>

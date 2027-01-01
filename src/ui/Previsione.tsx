@@ -10,6 +10,7 @@ import type { AppData } from '../domain/types';
 import { biggestDrops, chartMarkers, cumulativeFlows, firstBelow, forecast, monthlyFlows } from '../domain/forecast';
 import { formatEuro } from '../domain/money';
 import { data, mutate } from '../state/store';
+import { Abitudini } from './Abitudini';
 import { LineChart } from './LineChart';
 
 const HORIZONS: Array<[string, number]> = [['1 mese', 30], ['3 mesi', 90], ['6 mesi', 180], ['12 mesi', 365]];
@@ -286,6 +287,7 @@ export function Previsione() {
         </div>
       </section>
       <Accantonamento d={d} />
+      <Abitudini d={data.value} />
       <section class="card">
         <h3>Giorni critici</h3>
         <ul class="items">

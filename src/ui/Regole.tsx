@@ -37,6 +37,7 @@ export function Regole() {
   const [amount, setAmount] = useState('');
   const [variable, setVariable] = useState(false);
   const [autoDebit, setAutoDebit] = useState(false);
+  const [forecastOnly, setForecastOnly] = useState(false);
   const [perMonth, setPerMonth] = useState(false);
   const [monthVals, setMonthVals] = useState<Record<number, string>>({});
   const [spec, setSpec] = useState<RecurrenceSpec>(EMPTY_SPEC);
@@ -65,13 +66,13 @@ export function Regole() {
   })();
 
   function reset() {
-    setEditingId(null); setName(''); setAmount(''); setVariable(false); setAutoDebit(false); setPerMonth(false); setMonthVals({}); setKind('expense'); setGroupId(''); setGroupTouched(false); setCategoryId(''); setNote(''); setAccountId(MAIN_ACCOUNT);
+    setEditingId(null); setName(''); setAmount(''); setVariable(false); setAutoDebit(false); setForecastOnly(false); setPerMonth(false); setMonthVals({}); setKind('expense'); setGroupId(''); setGroupTouched(false); setCategoryId(''); setNote(''); setAccountId(MAIN_ACCOUNT);
     setSpec(EMPTY_SPEC); setStart(todayLocal()); setEnd(''); setError(null); setView('list');
   }
 
   function edit(r: Rule) {
     setEditingId(r.id); setName(r.name); setKind(r.kind);
-    setAmount((r.amount / 100).toFixed(2).replace('.', ',')); setVariable(r.variable); setAutoDebit(r.autoDebit ?? false); setGroupId(r.groupId ?? ''); setGroupTouched(true); setCategoryId(r.categoryId ?? ''); setNote(r.note ?? ''); setAccountId(r.accountId ?? MAIN_ACCOUNT);
+    setAmount((r.amount / 100).toFixed(2).replace('.', ',')); setVariable(r.variable); setAutoDebit(r.autoDebit ?? false); setForecastOnly(r.forecastOnly ?? false); setGroupId(r.groupId ?? ''); setGroupTouched(true); setCategoryId(r.categoryId ?? ''); setNote(r.note ?? ''); setAccountId(r.accountId ?? MAIN_ACCOUNT);
     setPerMonth(!!r.monthAmounts);
     setMonthVals(Object.fromEntries(Object.entries(r.monthAmounts ?? {}).map(([m, c]) => [Number(m), (c / 100).toFixed(2).replace('.', ',')])));
     setSpec(parseRrule(r.rrule)); setStart(r.start); setEnd(r.end ?? ''); setError(null); setView('form');
@@ -94,7 +95,8 @@ export function Regole() {
       id: editingId ?? crypto.randomUUID(),
       name: name.trim(), kind, amount: cents as number, variable,
       rrule: buildRrule(spec), start, ...(end ? { end } : {}), active: true,
-      ...(autoDebit ? { autoDebit: true } : {}),
+      ...(autoDebit && !forecastOnly ? { autoDebit: true } : {}),
+      ...(forecastOnly ? { forecastOnly: true } : {}),
       ...(monthAmounts ? { monthAmounts } : {}),
       ...(note.trim() ? { note: note.trim() } : {}),
       ...(hasMultipleAccounts(data.value) && accountId !== MAIN_ACCOUNT && listAccounts(data.value).some((a) => a.id === accountId) ? { accountId } : {}),
@@ -218,7 +220,7 @@ export function Regole() {
                   <span class="day">{r.kind === 'income' ? '+' : '−'}</span>
                   <span class="name">
                     {r.name}
-                    <small> {r.monthAmounts ? 'importi per mese' : formatEuro(r.amount)}{r.variable ? ' (variabile)' : ''}{r.autoDebit ? ` · ${r.kind === 'income' ? 'accredito' : 'addebito'} automatico` : ''}{r.categoryId && (data.value.categories ?? []).find((c) => c.id === r.categoryId) ? ` · ${(data.value.categories ?? []).find((c) => c.id === r.categoryId)?.name}` : ''}{nextDates(r, 1)[0] ? ` · prossima ${fmtDay(nextDates(r, 1)[0])}` : ''}{hasMultipleAccounts(data.value) && r.accountId ? ` · ${accountName(data.value, r.accountId)}` : ''}</small>
+                    <small> {r.monthAmounts ? 'importi per mese' : formatEuro(r.amount)}{r.variable ? ' (variabile)' : ''}{r.forecastOnly ? ' · solo previsione' : ''}{r.autoDebit ? ` · ${r.kind === 'income' ? 'accredito' : 'addebito'} automatico` : ''}{r.categoryId && (data.value.categories ?? []).find((c) => c.id === r.categoryId) ? ` · ${(data.value.categories ?? []).find((c) => c.id === r.categoryId)?.name}` : ''}{nextDates(r, 1)[0] ? ` · prossima ${fmtDay(nextDates(r, 1)[0])}` : ''}{hasMultipleAccounts(data.value) && r.accountId ? ` · ${accountName(data.value, r.accountId)}` : ''}</small>
                     {r.note ? <small class="note" data-testid="rule-note">{r.note}</small> : null}
                   </span>
                   <span class="actions">
@@ -297,6 +299,9 @@ export function Regole() {
               {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
             </select>
           </label>
+        </div>
+        <div class="row">
+          <label class="check"><input type="checkbox" aria-label="Solo stima per la previsione" checked={forecastOnly} onChange={(e) => setForecastOnly(e.currentTarget.checked)} /> Solo stima per la previsione <small class="muted">(non compare in Mese e non tocca saldo e Usabile: pesa solo sui giorni futuri di Previsione, Simula e Accantonamento)</small></label>
         </div>
         <div class="row">
           <label class="check"><input type="checkbox" aria-label={autoLabel(kind)} checked={autoDebit} onChange={(e) => setAutoDebit(e.currentTarget.checked)} /> {autoLabel(kind)} <small class="muted">({kind === 'income' ? 'alla data risulta già incassata' : 'alla scadenza risulta già pagata'})</small></label>

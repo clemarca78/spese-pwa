@@ -12,6 +12,18 @@ const rule = (extra: Partial<Rule> = {}): Rule => ({
 });
 
 describe('parseImport', () => {
+  it('scarta gli override senza regola lasciati da vecchie versioni', () => {
+    const d = emptyData();
+    d.overrides = [{ ruleId: 'r1', day: '2026-11-01', paid: true }];
+    const raw = JSON.parse(exportJson(d));
+    raw.overrides.push({ day: '2026-11-04', pendingDebit: true });
+    expect(parseImport(JSON.stringify(raw)).overrides).toEqual(d.overrides);
+  });
+  it('un override con ruleId non testo resta un errore', () => {
+    const raw = JSON.parse(exportJson(emptyData()));
+    raw.overrides = [{ ruleId: 5, day: '2026-11-01' }];
+    expect(() => parseImport(JSON.stringify(raw))).toThrow(/override/);
+  });
   it('round-trip senza perdita', () => {
     const d = emptyData();
     d.rules = [rule()];
@@ -220,4 +232,20 @@ describe('backupDue', () => {
   it('senza backup è dovuto', () => expect(backupDue(s(), now)).toBe(true));
   it('13 giorni fa no', () => expect(backupDue(s('2026-11-02T12:00:00.000Z'), now)).toBe(false));
   it('14 giorni fa sì', () => expect(backupDue(s('2026-11-01T12:00:00.000Z'), now)).toBe(true));
+});
+
+describe('regola solo previsione', () => {
+  it('esporta e reimporta la regola con il suo segno', () => {
+    const d = emptyData();
+    d.rules = [rule({ forecastOnly: true })];
+    expect(parseImport(exportJson(d)).rules[0].forecastOnly).toBe(true);
+    const bad = JSON.parse(exportJson(d));
+    bad.rules[0].forecastOnly = 'sì';
+    expect(() => parseImport(JSON.stringify(bad))).toThrow(/solo previsione/);
+  });
+  it('il file di sole regole si legge', () => {
+    const d = emptyData();
+    d.rules = [rule({ forecastOnly: true })];
+    expect(parseRulesFile(exportRulesJson(d)).rules[0].forecastOnly).toBe(true);
+  });
 });

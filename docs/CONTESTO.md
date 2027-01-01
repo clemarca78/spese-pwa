@@ -75,3 +75,13 @@ Servono per distinguere la liquidità: conto corrente, contanti (prelievi), acca
 - **Accantonamento**: usa le stesse spese varie; con consiglio 0 un riquadro spiega perché (avanzo negativo, saldo che scende troppo, mesi tutti esclusi).
 - Problema visto dall'utente (2026-12-14): spese varie stimate 2.092 €/mese su 82 spese in 36 giorni, probabilmente con doppio conteggio di cose già nelle regole: la previsione scendeva sotto zero e l'accantonamento diceva 0. Da verificare dopo la pulizia delle categorie.
 - Test: circa 396.
+
+## Novità del 2027-01-01 (sessione su Linux, progetto in `~/Documenti/Progetti/Spese`)
+- **Import del backup**: gli override senza `ruleId` (residuo `pendingDebit` di vecchie versioni) vengono scartati invece di bloccare l'import.
+- **Ricerca** (`src/domain/search.ts`, `src/ui/Cerca.tsx`, in Mese sopra i filtri): cerca su tutti i mesi, dalla voce più vecchia a un anno da oggi, per nome, descrizione, categoria, importo o data; ogni parola deve comparire; senza maiuscole e accenti; le voci saltate non contano.
+- **Icone dei conti**: `Account.icon` (emoji, max 16 caratteri, validata all'import). Senza scelta vale quella del tipo (`KIND_ICON`). `ACCOUNT_ICONS`, `accountIcon` in `accounts.ts`.
+- **Salta / Ripristina** su ogni occorrenza di una regola non pagata (prima solo gli arretrati). Salta non sposta le occorrenze successive.
+- **Regole "solo previsione"** (`Rule.forecastOnly`): `buildItems` le ignora (Mese, saldo, Usabile, arretrati, spese varie, ricerca non le vedono). `plannedItems` le aggiunge solo dai giorni dopo oggi, quindi pesano su Previsione, Simula e Accantonamento. Servono per le bollette di luce e gas, le cui regole vere sono chiuse a fine 2026 di proposito (un anno una bolletta fuori data sballò i conti). Nessun addebito automatico su queste regole.
+- **Abitudini** (`src/domain/habits.ts`, `src/ui/Abitudini.tsx`, nella schermata Previsione): totali e media per giorno, settimana, 2 settimane, mese, trimestre, anno o "ogni N giorni"; giorno della settimana più caro (solo voci singole); media per categoria con confronto sull'ultimo periodo; spese che si ripetono (`recurringSpending`: stesso nome almeno 3 volte con ritmo regolare). Si tiene traccia dal primo saldo (`trackingStart`): i periodi prima o ancora in corso non entrano nella media.
+- "Stima dalle regole" c'era già: le regole variabili usano l'importo del mese (`monthAmounts`), altrimenti la media degli ultimi 3 importi reali, altrimenti l'importo base.
+- Test: 428.
