@@ -33,6 +33,12 @@ describe('searchItems', () => {
     expect(searchItems(d, '12,50', TODAY).total).toBe(1);
     expect(searchItems(d, '12/10/2026', TODAY).items[0].name).toBe('Spesa Conad');
   });
+  it('"senza categoria" trova le voci senza categoria, anche se la categoria non esiste più', () => {
+    const d = base();
+    d.oneOffs.push({ id: 'o4', name: 'Orfana', kind: 'expense', amount: 700, day: '2026-11-09', paid: true, categoryId: 'sparita' });
+    expect(searchItems(d, 'senza categoria', TODAY).items.map((i) => i.name).sort()).toEqual(['Orfana', 'Rimborso', 'Spesa Conad']);
+    expect(searchItems(d, 'senza categoria conad', TODAY).total).toBe(1);
+  });
   it('tutte le parole devono comparire', () => {
     expect(searchItems(base(), 'farmacia rimborso', TODAY).total).toBe(1);
     expect(searchItems(base(), 'farmacia conad', TODAY).total).toBe(0);

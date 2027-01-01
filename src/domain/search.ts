@@ -39,7 +39,7 @@ export function searchItems(d: AppData, query: string, today: Day = todayLocal()
     .filter((i) => {
       const [y, m, dd] = i.day.split('-');
       const hay = fold([
-        i.name, i.note ?? '', i.categoryId ? cats.get(i.categoryId) ?? '' : '',
+        i.name, i.note ?? '', (i.categoryId && cats.get(i.categoryId)) || 'senza categoria',
         formatEuro(i.amount).replace(/[\s\u00a0\u202f]/g, ' '), String(i.amount / 100).replace('.', ','),
         `${dd}/${m}/${y}`, i.day,
       ].join(' | '));
