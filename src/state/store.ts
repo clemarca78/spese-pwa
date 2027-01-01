@@ -52,9 +52,10 @@ const dropUndefined = <T extends object>(o: T): T =>
 
 function upsertOverride(d: AppData, item: Item, patch: Partial<Override>): AppData {
   const ruleId = item.ruleId as string;
-  const rest = d.overrides.filter((o) => !(o.ruleId === ruleId && o.day === item.day));
-  const prev = d.overrides.find((o) => o.ruleId === ruleId && o.day === item.day);
-  return { ...d, overrides: [...rest, dropUndefined({ ...prev, ruleId, day: item.day, ...patch })] };
+  const due = item.dueDay ?? item.day; // gli override restano sulla scadenza della regola, anche se l'addebito è spostato
+  const rest = d.overrides.filter((o) => !(o.ruleId === ruleId && o.day === due));
+  const prev = d.overrides.find((o) => o.ruleId === ruleId && o.day === due);
+  return { ...d, overrides: [...rest, dropUndefined({ ...prev, ruleId, day: due, ...patch })] };
 }
 
 /** Giorno e istante del pagamento: l'istante dice se è avvenuto prima o dopo l'ultimo saldo. */

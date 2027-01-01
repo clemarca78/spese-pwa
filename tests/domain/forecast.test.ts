@@ -44,11 +44,11 @@ describe('forecast', () => {
   it('usa gli importi per mese delle regole', () => {
     const d = base();
     d.balances = [{ value: 100000, day: '2026-12-01' }];
-    d.rules = [{ id: 'l', name: 'Luce', kind: 'expense', amount: 15000, variable: true, rrule: 'FREQ=MONTHLY;BYMONTHDAY=26;BYMONTH=12,2', start: '2026-01-01', active: true, autoDebit: true, monthAmounts: { '12': 30000, '2': 9000 } }];
+    d.rules = [{ id: 'l', name: 'Luce', kind: 'expense', amount: 15000, variable: true, rrule: 'FREQ=MONTHLY;BYMONTHDAY=22;BYMONTH=12,2', start: '2026-01-01', active: true, autoDebit: true, monthAmounts: { '12': 30000, '2': 9000 } }];
     const pts = forecast(d, 90);
-    expect(pts.find((p) => p.day === '2026-12-25')?.balance).toBe(100000);
-    expect(pts.find((p) => p.day === '2026-12-26')?.balance).toBe(100000 - 30000);
-    expect(pts.find((p) => p.day === '2027-02-26')?.balance).toBe(100000 - 30000 - 9000);
+    expect(pts.find((p) => p.day === '2026-12-21')?.balance).toBe(100000);
+    expect(pts.find((p) => p.day === '2026-12-22')?.balance).toBe(100000 - 30000);
+    expect(pts.find((p) => p.day === '2027-02-22')?.balance).toBe(100000 - 30000 - 9000);
   });
   it('senza saldo non prevede nulla', () => {
     expect(forecast(emptyTestData(), 30)).toEqual([]);
@@ -192,11 +192,12 @@ describe('regole solo previsione', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 10, 20, 12));
     try {
-      const pts = forecast(mk(), 60);
+      const pts = forecast(mk(), 70);
       const at = (day: string) => pts.find((p) => p.day === day)?.balance;
       expect(at('2026-11-19')).toBe(100000 - 0); // il 2/11 è passato e il 2/12 non ancora arrivato
       expect(at('2026-12-02')).toBe(90000);
-      expect(at('2027-01-02')).toBe(80000);
+      expect(at('2027-01-03')).toBe(90000); // il 2/1 è sabato: l'addebito passa a lunedì 4/1
+      expect(at('2027-01-04')).toBe(80000);
     } finally {
       vi.useRealTimers();
     }

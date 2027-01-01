@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { accountName, hasMultipleAccounts, listAccounts } from '../domain/accounts';
 import { addDays, todayLocal } from '../domain/days';
 import { formatEuro, parseEuro } from '../domain/money';
+import { effectiveDay } from '../domain/items';
 import { expandRule } from '../domain/recurrence';
 import { buildRrule, parseRrule, validateSpec, type RecurrenceSpec } from '../domain/ruleBuilder';
 import { type Kind, MAIN_ACCOUNT, type Rule } from '../domain/types';
@@ -21,7 +22,7 @@ function toggle(list: number[] | undefined, v: number): number[] {
 function nextDates(rule: Rule, n: number): string[] {
   const today = todayLocal();
   const from = rule.start > today ? rule.start : today;
-  return expandRule(rule, from, addDays(from, 366 * 5)).slice(0, n);
+  return expandRule(rule, from, addDays(from, 366 * 5)).map((x) => effectiveDay(rule, x)).filter((x) => x >= today).slice(0, n);
 }
 
 const autoLabel = (k: Kind) => (k === 'income' ? 'Accredito automatico sul conto' : 'Addebito automatico sul conto');

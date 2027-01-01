@@ -171,6 +171,8 @@ export interface Item {
   name: string;
   kind: Kind;
   day: Day;
+  /** Scadenza della regola, se l'addebito automatico è stato spostato al giorno lavorativo successivo (festivo o fine settimana). */
+  dueDay?: Day;
   amount: Cents;
   estimated: boolean;
   paid: boolean;

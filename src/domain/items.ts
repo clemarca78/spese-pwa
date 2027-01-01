@@ -1,4 +1,5 @@
-import { todayLocal } from './days';
+import { addDays, todayLocal } from './days';
+import { nextBusinessDay } from './holidays';
 import { expandRule } from './recurrence';
 import type { AppData, Cents, Day, Item, Override, Rule } from './types';
 
@@ -17,22 +18,30 @@ export function estimateVariable(rule: Rule, overrides: Override[], before?: Day
  * Le regole «solo previsione» non compaiono mai qui: Mese, saldo, Usabile e arretrati non le vedono.
  * Con `onlyForecast` è il contrario, e serve solo alla previsione.
  */
+/** Un addebito automatico in un giorno festivo o nel fine settimana passa al primo giorno lavorativo dopo. Gli accrediti (stipendio) non si spostano. */
+export const shiftsToBusinessDay = (rule: Rule): boolean => !!rule.autoDebit && rule.kind === 'expense';
+export const effectiveDay = (rule: Rule, day: Day): Day => (shiftsToBusinessDay(rule) ? nextBusinessDay(day) : day);
+
 export function buildItems(data: AppData, from: Day, to: Day, today: Day = todayLocal(), onlyForecast = false): Item[] {
   const items: Item[] = [];
   for (const rule of data.rules) {
     if (!!rule.forecastOnly !== onlyForecast) continue;
-    for (const day of expandRule(rule, from, to)) {
-      const o = data.overrides.find((x) => x.ruleId === rule.id && x.day === day);
+    const shift = shiftsToBusinessDay(rule);
+    for (const due of expandRule(rule, shift ? addDays(from, -7) : from, to)) {
+      const day = effectiveDay(rule, due);
+      if (day < from || day > to) continue;
+      const o = data.overrides.find((x) => x.ruleId === rule.id && x.day === due);
       const hasAmount = o?.amount !== undefined;
-      const monthly = rule.monthAmounts?.[String(Number(day.slice(5, 7)))];
+      const monthly = rule.monthAmounts?.[String(Number(due.slice(5, 7)))];
       const autoPaid = !!rule.autoDebit && o?.paid !== true && day <= today; // una spunta tolta in passato non conta
       items.push({
-        key: `${rule.id}@${day}`,
+        key: `${rule.id}@${due}`,
         ruleId: rule.id,
         name: rule.name,
         kind: rule.kind,
         day,
-        amount: hasAmount ? (o!.amount as number) : monthly ?? (rule.variable ? estimateVariable(rule, data.overrides, day) : rule.amount),
+        ...(day !== due ? { dueDay: due } : {}),
+        amount: hasAmount ? (o!.amount as number) : monthly ?? (rule.variable ? estimateVariable(rule, data.overrides, due) : rule.amount),
         estimated: !hasAmount && rule.variable,
         paid: (o?.paid ?? false) || autoPaid,
         ...(autoPaid ? { paidOn: day } : o?.paidOn ? { paidOn: o.paidOn } : {}),

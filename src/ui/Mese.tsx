@@ -123,6 +123,7 @@ function ItemRow({ item, arretrato }: { item: Item; arretrato?: boolean }) {
         {item.name}
         {item.estimated ? <small> stima</small> : null}
         {item.autoDebit ? <small> {item.kind === 'income' ? 'accredito' : 'addebito'} automatico</small> : null}
+        {item.dueDay ? <small data-testid="item-spostato"> spostato dal {item.dueDay.split('-').reverse().slice(0, 2).join('/')} (festivo)</small> : null}
         {catName(item.categoryId) ? <small class="cat"> · <span>{catName(item.categoryId)}</span></small> : null}
         {item.note ? <small class="note" data-testid="item-note">{item.note}</small> : null}
       </span>

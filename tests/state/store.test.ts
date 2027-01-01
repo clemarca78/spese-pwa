@@ -246,3 +246,18 @@ describe('conti', () => {
     expect(data.value.transfers?.[0]).toMatchObject({ from: MAIN_ACCOUNT, to: save });
   });
 });
+
+describe('addebito spostato al giorno lavorativo', () => {
+  it('Non dovuta su una voce spostata salva l override sulla scadenza della regola', async () => {
+    const { setSkipped } = await import('../../src/state/store');
+    const { buildItems } = await import('../../src/domain/items');
+    const d = emptyData();
+    d.rules = [{ id: 'r', name: 'Mutuo', kind: 'expense', amount: 50000, variable: false, rrule: 'FREQ=MONTHLY;BYMONTHDAY=2', start: '2026-01-01', active: true, autoDebit: true }];
+    data.value = d;
+    const item = buildItems(data.value, '2027-01-01', '2027-01-31', '2027-01-01')[0];
+    expect(item.dueDay).toBe('2027-01-02');
+    await setSkipped(item, true);
+    expect(data.value.overrides).toEqual([{ ruleId: 'r', day: '2027-01-02', skipped: true }]);
+    expect(buildItems(data.value, '2027-01-01', '2027-01-31', '2027-01-01')[0].skipped).toBe(true);
+  });
+});
