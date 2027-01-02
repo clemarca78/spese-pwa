@@ -87,3 +87,7 @@ Servono per distinguere la liquidità: conto corrente, contanti (prelievi), acca
 - **Addebiti automatici nei giorni festivi** (`src/domain/holidays.ts`, `effectiveDay` in `items.ts`): una regola di uscita con `autoDebit` che cade di sabato, domenica o in una festa nazionale italiana (date fisse più lunedì di Pasqua) passa al primo giorno lavorativo dopo. `Item.day` è il giorno effettivo, `Item.dueDay` la scadenza della regola: chiave dell'occorrenza e override restano sulla scadenza (`upsertOverride` usa `dueDay ?? day`). `buildItems` cerca le scadenze con 7 giorni di margine prima di `from`. Gli accrediti non si spostano. Non ci sono i santi patroni locali.
 - **Mese**: a inizio mese (oggi entro i primi 7 giorni) si vedono anche gli ultimi 7 giorni del mese scorso (`recent-section`).
 - Test: 441.
+
+### Addebiti spostati per festivo e saldo nel giorno della scadenza (2027-01-02)
+- Regola `inBalanceOnDue` (solo uscite con addebito automatico): se l'ultimo saldo è del giorno della scadenza originale (`dueDay`) o dopo, l'addebito spostato non si toglie di nuovo (residuo, previsione, disponibile). Una spunta fatta dopo il saldo (`paidAt`) conta sempre.
+- Motivo: l'8/11/2026 (domenica) il saldo «disponibile» scalava già il Tim Fibra, contabilizzato il 9; con lo spostamento ai festivi veniva tolto due volte (27,89 €). Non è una regola valida per tutti: il mutuo del 1/1/2027 non era scalato dal saldo, quindi l'opzione è per singola regola, spenta di default.

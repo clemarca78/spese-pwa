@@ -39,6 +39,7 @@ export function Regole() {
   const [variable, setVariable] = useState(false);
   const [autoDebit, setAutoDebit] = useState(false);
   const [forecastOnly, setForecastOnly] = useState(false);
+  const [inBalanceOnDue, setInBalanceOnDue] = useState(false);
   const [perMonth, setPerMonth] = useState(false);
   const [monthVals, setMonthVals] = useState<Record<number, string>>({});
   const [spec, setSpec] = useState<RecurrenceSpec>(EMPTY_SPEC);
@@ -67,13 +68,13 @@ export function Regole() {
   })();
 
   function reset() {
-    setEditingId(null); setName(''); setAmount(''); setVariable(false); setAutoDebit(false); setForecastOnly(false); setPerMonth(false); setMonthVals({}); setKind('expense'); setGroupId(''); setGroupTouched(false); setCategoryId(''); setNote(''); setAccountId(MAIN_ACCOUNT);
+    setEditingId(null); setName(''); setAmount(''); setVariable(false); setAutoDebit(false); setInBalanceOnDue(false); setForecastOnly(false); setPerMonth(false); setMonthVals({}); setKind('expense'); setGroupId(''); setGroupTouched(false); setCategoryId(''); setNote(''); setAccountId(MAIN_ACCOUNT);
     setSpec(EMPTY_SPEC); setStart(todayLocal()); setEnd(''); setError(null); setView('list');
   }
 
   function edit(r: Rule) {
     setEditingId(r.id); setName(r.name); setKind(r.kind);
-    setAmount((r.amount / 100).toFixed(2).replace('.', ',')); setVariable(r.variable); setAutoDebit(r.autoDebit ?? false); setForecastOnly(r.forecastOnly ?? false); setGroupId(r.groupId ?? ''); setGroupTouched(true); setCategoryId(r.categoryId ?? ''); setNote(r.note ?? ''); setAccountId(r.accountId ?? MAIN_ACCOUNT);
+    setAmount((r.amount / 100).toFixed(2).replace('.', ',')); setVariable(r.variable); setAutoDebit(r.autoDebit ?? false); setInBalanceOnDue(r.inBalanceOnDue ?? false); setForecastOnly(r.forecastOnly ?? false); setGroupId(r.groupId ?? ''); setGroupTouched(true); setCategoryId(r.categoryId ?? ''); setNote(r.note ?? ''); setAccountId(r.accountId ?? MAIN_ACCOUNT);
     setPerMonth(!!r.monthAmounts);
     setMonthVals(Object.fromEntries(Object.entries(r.monthAmounts ?? {}).map(([m, c]) => [Number(m), (c / 100).toFixed(2).replace('.', ',')])));
     setSpec(parseRrule(r.rrule)); setStart(r.start); setEnd(r.end ?? ''); setError(null); setView('form');
@@ -97,6 +98,7 @@ export function Regole() {
       name: name.trim(), kind, amount: cents as number, variable,
       rrule: buildRrule(spec), start, ...(end ? { end } : {}), active: true,
       ...(autoDebit && !forecastOnly ? { autoDebit: true } : {}),
+      ...(autoDebit && !forecastOnly && kind === 'expense' && inBalanceOnDue ? { inBalanceOnDue: true } : {}),
       ...(forecastOnly ? { forecastOnly: true } : {}),
       ...(monthAmounts ? { monthAmounts } : {}),
       ...(note.trim() ? { note: note.trim() } : {}),
@@ -307,6 +309,11 @@ export function Regole() {
         <div class="row">
           <label class="check"><input type="checkbox" aria-label={autoLabel(kind)} checked={autoDebit} onChange={(e) => setAutoDebit(e.currentTarget.checked)} /> {autoLabel(kind)} <small class="muted">({kind === 'income' ? 'alla data risulta già incassata' : 'alla scadenza risulta già pagata'})</small></label>
         </div>
+        {autoDebit && !forecastOnly && kind === 'expense' ? (
+          <div class="row">
+            <label class="check"><input type="checkbox" aria-label="Già nel saldo se inserito il giorno della scadenza" checked={inBalanceOnDue} onChange={(e) => setInBalanceOnDue(e.currentTarget.checked)} /> Già nel saldo se inserito il giorno della scadenza <small class="muted">(per gli addebiti spostati da un festivo: se la tua banca mostra già scalato l'importo, non viene tolto una seconda volta)</small></label>
+          </div>
+        ) : null}
         <fieldset class="group">
           <legend>Quando si ripete</legend>
           <div class="every">

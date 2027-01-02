@@ -1,4 +1,4 @@
-import { latestBalance, paidAfterBalance } from './calc';
+import { alreadyInBalance, latestBalance, paidAfterBalance } from './calc';
 import { addDays, todayLocal } from './days';
 import { buildItems } from './items';
 import type { AppData, Cents, Day, ForecastPoint, Item } from './types';
@@ -18,7 +18,7 @@ export function plannedItems(data: AppData, horizonDays: number): PlannedItem[] 
   const firstDay = addDays(bal.day, 1);
   const out: PlannedItem[] = [];
   for (const item of buildItems(data, firstDay, addDays(bal.day, horizonDays))) {
-    if (item.skipped) continue;
+    if (item.skipped || alreadyInBalance(item, bal)) continue;
     if (item.paid) {
       // già nel saldo: non pesa di nuovo; pagata dopo il saldo, pesa nel giorno del pagamento (anche in anticipo)
       if (!paidAfterBalance(item, bal)) continue;

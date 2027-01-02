@@ -77,6 +77,17 @@ describe('Regole', () => {
     fireEvent.click(r.getByText('Modifica'));
     expect((r.getByLabelText('Addebito automatico sul conto') as HTMLInputElement).checked).toBe(true);
   });
+  it('«Già nel saldo» compare solo con addebito automatico e si salva', () => {
+    const r = render(<Regole />);
+    fill(r, 'Tim', '27,89');
+    expect(r.queryByLabelText('Già nel saldo se inserito il giorno della scadenza')).toBeNull();
+    fireEvent.click(r.getByLabelText('Addebito automatico sul conto'));
+    fireEvent.click(r.getByLabelText('Già nel saldo se inserito il giorno della scadenza'));
+    fireEvent.click(r.getByText('Salva regola'));
+    expect(data.value.rules[0].inBalanceOnDue).toBe(true);
+    fireEvent.click(r.getByText('Modifica'));
+    expect((r.getByLabelText('Già nel saldo se inserito il giorno della scadenza') as HTMLInputElement).checked).toBe(true);
+  });
   it('per un entrata la casella si chiama Accredito automatico sul conto', () => {
     const r = render(<Regole />);
     fill(r, 'INPS', '203,80');

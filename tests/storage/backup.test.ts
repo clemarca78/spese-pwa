@@ -249,3 +249,14 @@ describe('regola solo previsione', () => {
     expect(parseRulesFile(exportRulesJson(d)).rules[0].forecastOnly).toBe(true);
   });
 });
+
+describe('regola «già nel saldo» (addebito spostato per festivo)', () => {
+  it('esporta e reimporta, rifiuta valori non booleani', () => {
+    const d = emptyData();
+    d.rules = [rule({ autoDebit: true, inBalanceOnDue: true })];
+    expect(parseImport(exportJson(d)).rules[0].inBalanceOnDue).toBe(true);
+    const bad = JSON.parse(exportJson(d));
+    bad.rules[0].inBalanceOnDue = 'sì';
+    expect(() => parseImport(JSON.stringify(bad))).toThrow(/già nel saldo/);
+  });
+});

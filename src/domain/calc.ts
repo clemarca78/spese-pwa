@@ -11,7 +11,12 @@ export function latestBalance(data: AppData): Balance | undefined {
  * Un pagamento pesa sul residuo se è avvenuto dopo l'ultimo saldo. Con l'istante (paidAt) si distingue anche
  * dentro lo stesso giorno; le voci vecchie, senza istante, valgono alla data (paidOn o scadenza).
  */
+export function alreadyInBalance(i: Item, bal: Balance): boolean {
+  return !!i.inBalanceOnDue && !!i.dueDay && i.dueDay <= bal.day && !i.paidAt;
+}
+
 export function paidAfterBalance(i: Item, bal: Balance): boolean {
+  if (alreadyInBalance(i, bal)) return false;
   if (i.paidAt) return bal.at ? i.paidAt >= bal.at : (i.paidOn ?? i.day) >= bal.day;
   return (i.paidOn ?? i.day) > bal.day;
 }
@@ -78,7 +83,7 @@ export function available(data: AppData, today: Day, payDay: number, horizon?: D
   const res = residual(data, today, today);
   if (!bal || res === null) return null;
   const upTo = horizon ?? payHorizon(data, today, payDay);
-  const debits = buildItems(data, addDays(bal.day, 1), addDays(upTo, -1), today).filter((i) => i.kind === 'expense' && !i.paid && !i.skipped);
+  const debits = buildItems(data, addDays(bal.day, 1), addDays(upTo, -1), today).filter((i) => i.kind === 'expense' && !i.paid && !i.skipped && !alreadyInBalance(i, bal));
   return { value: res - debits.reduce((s, i) => s + i.amount, 0), upTo, debits };
 }
 

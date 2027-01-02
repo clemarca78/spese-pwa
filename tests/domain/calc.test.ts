@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { forecast } from '../../src/domain/forecast';
 import { available, latestBalance, monthlyFixedCost, residual } from '../../src/domain/calc';
 import type { OneOff } from '../../src/domain/types';
 import { emptyTestData, mkRule } from './fixtures';
@@ -127,6 +128,35 @@ describe('regola dello stipendio come riferimento', () => {
     expect(available(d, '2026-11-09', 28)?.upTo).toBe('2026-11-28');
     d.settings.salaryRuleId = 'non-esiste';
     expect(available(d, '2026-11-09', 28)?.upTo).toBe('2026-11-28');
+  });
+});
+
+describe('addebito spostato per festivo e saldo inserito il giorno della scadenza', () => {
+  // 8/11/2026 è domenica: l'addebito passa a lunedì 9
+  const tim = (extra = {}) => mkRule({ id: 'tim', name: 'Tim', amount: 2789, rrule: 'FREQ=MONTHLY;BYMONTHDAY=8', autoDebit: true, ...extra });
+  const conSaldo = (day: string) => { const d = emptyTestData(); d.balances = [{ value: 150000, day }]; return d; };
+  it('senza l\'opzione, scala anche se il saldo è del giorno della scadenza originale', () => {
+    const d = conSaldo('2026-11-08'); d.rules = [tim()];
+    expect(residual(d, '2026-11-10', '2026-11-10')).toBe(150000 - 2789);
+  });
+  it('con l\'opzione non scala di nuovo', () => {
+    const d = conSaldo('2026-11-08'); d.rules = [tim({ inBalanceOnDue: true })];
+    expect(residual(d, '2026-11-10', '2026-11-10')).toBe(150000);
+    expect(forecast(d, 60).find((p) => p.day === '2026-11-10')?.balance).toBe(150000);
+  });
+  it('con l\'opzione, se il saldo è precedente alla scadenza scala normalmente', () => {
+    const d = conSaldo('2026-11-07'); d.rules = [tim({ inBalanceOnDue: true })];
+    expect(residual(d, '2026-11-10', '2026-11-10')).toBe(150000 - 2789);
+  });
+  it('con l\'opzione, la spunta fatta dopo il saldo conta comunque', () => {
+    const d = conSaldo('2026-11-08'); d.balances[0].at = '2026-11-08T09:00:00.000Z';
+    d.rules = [tim({ inBalanceOnDue: true })];
+    d.overrides = [{ ruleId: 'tim', day: '2026-11-08', paid: true, paidOn: '2026-11-09', paidAt: '2026-11-09T10:00:00.000Z' }];
+    expect(residual(d, '2026-11-10', '2026-11-10')).toBe(150000 - 2789);
+  });
+  it('con l\'opzione, non pesa sul disponibile prima della scadenza spostata', () => {
+    const d = conSaldo('2026-11-08'); d.rules = [tim({ inBalanceOnDue: true })];
+    expect(available(d, '2026-11-08', 10, '2026-11-20')?.value).toBe(150000);
   });
 });
 

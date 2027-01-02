@@ -54,6 +54,8 @@ export interface Rule {
    * Pesa solo sui giorni futuri di Previsione, Simula e Accantonamento.
    */
   forecastOnly?: boolean;
+  /** Addebito spostato per festivo: se il saldo è inserito il giorno della scadenza originale (o dopo) è già nel saldo. */
+  inBalanceOnDue?: boolean;
 }
 export interface Category {
   id: string;
@@ -180,6 +182,7 @@ export interface Item {
   paidAt?: string;
   skipped: boolean;
   autoDebit?: boolean;
+  inBalanceOnDue?: boolean;
   categoryId?: string;
   note?: string;
   accountId?: string;

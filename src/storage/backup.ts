@@ -109,6 +109,7 @@ function checkRule(r: unknown): Rule {
   if (o.note !== undefined && typeof o.note !== 'string') fail(`regola ${name}: descrizione non valida`);
   if (o.accountId !== undefined && typeof o.accountId !== 'string') fail(`regola ${name}: conto non valido`);
   if (o.autoDebit !== undefined && typeof o.autoDebit !== 'boolean') fail(`regola ${name}: addebito automatico non valido`);
+  if (o.inBalanceOnDue !== undefined && typeof o.inBalanceOnDue !== 'boolean') fail(`regola ${name}: «già nel saldo» non valido`);
   if (o.forecastOnly !== undefined && typeof o.forecastOnly !== 'boolean') fail(`regola ${name}: «solo previsione» non valido`);
   if (o.monthAmounts !== undefined) {
     const m = obj(o.monthAmounts, `regola ${name}: importi per mese`);
